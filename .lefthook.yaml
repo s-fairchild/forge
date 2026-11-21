@@ -1,0 +1,111 @@
+---
+# https://lefthook.dev/configuration/
+#
+# Run from the repo root, like everything else here. Needs host shellcheck and
+# yamllint, plus podman for gitleaks. Enable with `lefthook install`.
+#
+# lefthook leaves submodule pointer changes (gitlinks) out of {staged_files},
+# so no glob below ever matches a staged bump of hack/vendor/bashkit or any
+# other submodule. pre-push runs the tests with no glob to cover that.
+glob_matcher: doublestar
+
+pre-commit:
+  parallel: true
+  commands:
+    # gitleaks skips binary files in every mode, path-only rules included, so
+    # .gitleaks.toml's sensitive-file-extension rule never fires on a gzipped
+    # LUKS keyfile or a .p12/.jks/.kdbx keystore. This blocks them by path,
+    # along with what .gitignore keeps out but `git add -f` would let in.
+    forbidden-files:
+      glob:
+        - "**/*.{key,keyfile,keyfile.gz,p12,pfx,jks,keystore,kdbx}"
+        - "**/*.ign"
+        - "deploy/butane/**/secrets.env"
+        - "deploy/butane/**/manifests/**"
+        - "pkg/**/secrets/*"
+      exclude:
+        - "pkg/**/secrets/.gitignore"
+      run: |
+        printf '%s\n' 'Secret or generated files must not be committed:' \
+          {staged_files} >&2
+        exit 1
+
+    # Scans staged changes with .gitleaks.toml. The checkout and git's common
+    # dir are mounted at their own paths: in a `git worktree`, .git is a file
+    # pointing outside the checkout, and with only the checkout mounted
+    # gitleaks scans nothing and reports no leaks.
+    gitleaks:
+      run: |
+        set -- -v "${PWD}:${PWD}:O"
+        common="$(git rev-parse --path-format=absolute --git-common-dir)"
+        case "${common}" in
+          "${PWD}"/*) ;;
+          *) set -- "$@" -v "${common}:${common}:O" ;;
+        esac
+        podman run --rm --network=none "$@" \
+          ghcr.io/gitleaks/gitleaks:latest \
+          git --pre-commit --staged --redact --no-banner -v "${PWD}"
+
+    shellcheck:
+      glob:
+        - "hack/**/*.sh"
+        - "hack/**/*.env"
+        - "test/**/*.bats"
+        - "test/**/*.bash"
+        - ".envrc"
+      exclude:
+        - "hack/vendor/**"
+        - "test/vendor/**"
+      run: shellcheck {staged_files}
+
+    # hack/lib/ files are sourced and must not be executable; hack/bin/ entry
+    # points must be. Checks the mode being committed (the index), not the
+    # working tree.
+    file-modes:
+      glob:
+        - "hack/bin/*.sh"
+        - "hack/lib/**/*.sh"
+      run: |
+        git ls-files --stage -- {staged_files} | {
+          rc=0
+          while read -r mode _ _ path; do
+            case "${mode}:${path}" in
+              100755:hack/lib/*)
+                echo "${path}: library is executable; chmod -x it and git add it" >&2
+                rc=1
+                ;;
+              100644:hack/bin/*)
+                echo "${path}: entry point isn't executable; chmod +x it and git add it" >&2
+                rc=1
+                ;;
+            esac
+          done
+          exit "${rc}"
+        }
+
+    # The default rules, including indented block sequences (the repo's YAML
+    # standard), minus line-length. crds/ holds upstream OpenAPI specs kept
+    # verbatim.
+    yamllint:
+      glob:
+        - "**/*.{yaml,yml}"
+        - "**/*.bu"
+      exclude:
+        - "**/vendor/**"
+        - "pkg/operators/*/base/crds/**"
+      run: |
+        yamllint -d '{extends: default, rules: {line-length: disable}}' \
+          {staged_files}
+
+    # The suites run hack/bin/ scripts and read hack/etc/, so any change under
+    # hack/ or test/ can affect them. They run against the working tree.
+    test:
+      glob:
+        - "hack/**"
+        - "test/**"
+      run: make test
+
+pre-push:
+  commands:
+    test:
+      run: make test

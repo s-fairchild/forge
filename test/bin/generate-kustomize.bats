@@ -15,6 +15,7 @@ teardown() {
 @test "fails when the base directory operand is missing" {
   run hack/bin/generate-kustomize.sh
   assert_failure
+  # shellcheck disable=SC2016
   assert_output --partial '$1'
 }
 
