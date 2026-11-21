@@ -1,4 +1,5 @@
 ---
+# pkg/workloads/mariadb-cluster/overlays/prod/values/values.yaml
 # yaml-language-server: $schema=../../../../../schemas/mariadb-cluster/values.schema.json
 
 # yaml-language-server-disable Missing property
@@ -6,8 +7,8 @@ mariadb:
   replicas: 1
 
   rootPasswordSecretKeyRef:
-    name: "mariadb-root"
-    key: root
+    name: mariadb-root-auth
+    key: MARIADB_ROOT_AUTH
     generate: false
 
   podDisruptionBudget:
@@ -22,7 +23,7 @@ mariadb:
     volumeClaimTemplate: 
       storageClassName: local-path-nvme
       accessModes:
-      - ReadWriteOnce
+        - ReadWriteOnce
       resources:
         requests:
           storage: 1Gi
@@ -40,18 +41,14 @@ mariadb:
   tls:
     enabled: true
     required: false
-
     serverCertIssuerRef:
       name: root-ca
       kind: ClusterIssuer
-
     clientCertIssuerRef:
       name: root-ca
       kind: ClusterIssuer
-    
     serverCASecretRef:
       name: root-ca-bundle
-
     clientCASecretRef:
       name: root-ca-bundle
 

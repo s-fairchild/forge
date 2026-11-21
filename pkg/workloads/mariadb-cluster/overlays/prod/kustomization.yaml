@@ -6,32 +6,32 @@ resources:
   - ../../base
 
 patches:
-- path: namespace-patch.yaml
-  target:
-    version: v1
-    kind: Namespace
-    name: mariadb
+  - path: namespace-patch.yaml
+    target:
+      version: v1
+      kind: Namespace
+      name: mariadb
 
-- path: helmcharts/mariadb-cluster-patch.yaml
-  target:
-    version: v1
-    group: helm.cattle.io
-    kind: HelmChart
-    name: mariadb-cluster
-    namespace: kube-system
+  - path: helmcharts/mariadb-cluster-patch.yaml
+    target:
+      version: v1
+      group: helm.cattle.io
+      kind: HelmChart
+      name: mariadb-cluster
+      namespace: kube-system
 
 generatorOptions:
   disableNameSuffixHash: true
 
 secretGenerator:
-- name: mariadb-cluster-values
-  namespace: kube-system
-  behavior: merge
-  files:
-  - prod-values.yaml=values/values.yaml
+  - name: mariadb-cluster-values
+    namespace: kube-system
+    behavior: merge
+    files:
+      - prod-values.yaml=values/values.yaml
 
-- name: mariadb-root
-  namespace: mariadb
-  behavior: create
-  files:
-  - root=secrets/mariadb-root.txt
+  - name: mariadb-root-auth
+    namespace: mariadb
+    behavior: create
+    envs:
+      - secrets/mariadb-root-auth.env

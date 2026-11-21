@@ -1,22 +1,21 @@
 ---
 # yaml-language-server: $schema=../../../../schemas/mariadb-cluster/values.schema.json
-
 nameOverride: ""
-fullnameOverride: "mariadb"
-namespaceOverride: "mariadb"
+fullnameOverride: mariadb
+namespaceOverride: mariadb
 
 # yaml-language-server-disable Missing property
 mariadb:
   nodeSelector:
-    k8s.mariadb.com/node: "" 
+    k8s.mariadb.com/node: ""
 
   env:
-  - name: TZ
-    value: UTC
+    - name: TZ
+      value: UTC
 
   rootPasswordSecretKeyRef:
-    name: "mariadb-root"
-    key: root
+    name: mariadb-root-auth
+    key: MARIADB_ROOT_AUTH
     generate: true
 
 users: []
