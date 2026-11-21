@@ -202,6 +202,7 @@ coverage: ## Run the hack/ bats test suite under kcov and generate an HTML cover
 gitleaks-report:
 	podman run \
 		--rm \
+		--network=none \
 		-v ${PWD}:/repo:O \
 		ghcr.io/gitleaks/gitleaks:latest \
 			git \
