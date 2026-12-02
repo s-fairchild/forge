@@ -188,8 +188,7 @@ test: ## Run the hack/ bats test suite in parallel
 		--jobs ${test_jobs} \
 		--no-parallelize-across-files \
 		--recursive ${test_dirs} \
-		--show-output-of-passing-tests \
-		--pretty
+		--show-output-of-passing-tests
 
 coverage: ## Run the hack/ bats test suite under kcov and generate an HTML coverage report
 	command -v kcov > /dev/null 2>&1 || { echo "kcov not found; install kcov to run 'make coverage'" >&2; exit 1; }

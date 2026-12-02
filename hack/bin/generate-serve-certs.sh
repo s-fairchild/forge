@@ -50,32 +50,28 @@ main() {
   )
 
   log_info "Generating ssl private key... saving to podman secret: ${key_name}"
-  openssl::private_key_gen \
-    | podman::secret_create_replace_from_stdin \
+  if ! openssl::private_key_gen | podman::secret_create_replace_from_stdin \
       "${labels_common[@]}" \
       -l "ssl=key" \
-      "${key_name}" \
-    || {
-      core::print_stack_trace
-      log_fatal "failed to generate and save podman secret: ${key_name}"
-      # log_fatal only logs.
-      return 1
-    }
+      "${key_name}"; then
+
+      core::fail "failed to generate and save podman secret: ${key_name}" \
+        || return
+  fi
 
   log_info "Generating self signed certificate..."
-  if podman::secret_showsecret "${key_name}" \
+  if ! podman::secret_showsecret "${key_name}" \
     | openssl::self_signed_cert_gen "$@" \
     | podman::secret_create_replace_from_stdin \
-      "${labels_common[@]}" \
-      -l "ssl=cert" \
-      "${cert_name}"; then
+    "${labels_common[@]}" \
+    -l "ssl=cert" \
+    "${cert_name}"; then
 
-      log_info "Self signed certificate saved in podman secret: ${cert_name}"
-  else
-    core::print_stack_trace
-    log_fatal "failed to generate self signed certificate and/or failed to create podman secret: ${cert_name}"
-    return 1
+    core::fail "failed to generate self signed certificate and/or failed to create podman secret: ${cert_name}" \
+      || return
   fi
+
+  log_info "Self signed certificate saved in podman secret: ${cert_name}"
 }
 
 # shellcheck source=../lib/git/submodule.sh
