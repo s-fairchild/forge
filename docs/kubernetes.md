@@ -142,7 +142,7 @@ Each operator and workload follows the standard kustomize pattern:
 
 ## Custom Container Images
 
-Several workloads depend on custom-built images maintained in `pkg/containers/`. Images are built via `pkg/containers/Makefile` (run as `make -C pkg/containers <target>`) and pushed to `docker.io/steve51516`. See [docs/examples/container-build-env.md](examples/container-build-env.md) for build env usage.
+Several workloads depend on custom-built images maintained in `pkg/containers/` and pushed to `docker.io/steve51516`. The repo has no build tooling for them right now: `pkg/containers/Makefile`, `hack/env/podman/build/*.env` and bashkit's `podman-build.sh` have been removed. [docs/examples/container-build-env.md](examples/container-build-env.md) describes how they used to be built.
 
 | Image | Architecture | Notes |
 |-------|-------------|-------|

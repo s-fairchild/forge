@@ -1,5 +1,11 @@
 # Example: Container Build Environment Files
 
+> **Removed.** This page describes build tooling that no longer exists:
+> `pkg/containers/Makefile`, the `hack/env/podman/build/*.env` files,
+> `hack/lib/podman/build/constants.env`, and `podman-build.sh` (last in
+> bashkit as `podman/podman-build.sh`). None of the commands below work. It
+> is kept as a reference for rebuilding that tooling.
+
 Container images in `pkg/containers/` are built via `pkg/containers/Makefile`. Each image has a corresponding environment file under `hack/env/podman/build/` that declares version tags, build arguments, and multi-stage build context references.
 
 All build targets in this document are run as:

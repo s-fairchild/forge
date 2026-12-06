@@ -56,7 +56,7 @@ Submodules:
 ├── pkg/
 │   ├── operators/       # Kustomize + Helm configs for cluster operators
 │   ├── workloads/       # Application deployments, plus fcos-vm: the staging KubeVirt VM
-│   ├── containers/      # Custom container image Containerfiles (with Makefile)
+│   ├── containers/      # Custom container image Containerfiles (no build targets yet)
 │   └── schemas/         # JSON value schemas for Helm chart validation
 └── docs/                # Extended documentation
 ```
@@ -181,19 +181,13 @@ Both call `hack/bin/kubevirt-vm-manage.sh` (`-c` or `-d`) with `-k pkg/workloads
 
 ---
 
-### `pkg/containers/Makefile` — run as `make -C pkg/containers <target>`
+### `pkg/containers/` — no build targets
 
-| Target | Description |
-|--------|-------------|
-| `container-build-ffmpeg` | Build custom FFmpeg image (x86-64, multi-stage) |
-| `container-build-motion` | Build Motion detection image |
-| `container-build-btrfs-progs` | Build btrfs-progs Alpine image |
-| `container-build-envsubst` | Build envsubst image |
-| `container-build-libcamera` | Build libcamera image (arm64) |
-| `container-build-rpicam-apps` | Build rpicam-apps image (depends on libcamera) |
-| `container-build-push-<name>` | Build and push image to `docker.io/steve51516` |
-
-Optional env var overrides: `LIBCAMERA_VERSION_GIT_TAG_OVERRIDE`, `RPICAM_APPS_VERSION_TAG_OVERRIDE`.
+`pkg/containers/Makefile`, `hack/env/podman/build/*.env` and bashkit's
+`podman-build.sh` have been removed, so the Containerfiles under
+`pkg/containers/` currently have no build or push targets.
+[docs/examples/container-build-env.md](docs/examples/container-build-env.md)
+describes how they used to be built.
 
 ---
 

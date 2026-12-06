@@ -53,9 +53,9 @@ make k3d-cluster-create-staging
 make k3d-cluster-delete-staging
 ```
 
-`XTRACE=1` enables `set -x` tracing on most `hack/bin/*.sh` entry points. `kube-manifests-gen.sh` and `podman-build.sh` use `DEBUG=1` instead. Verbosity for the bash-logger-backed scripts also honors `VERBOSE=1`/`QUIET=1` env vars, and several entry points additionally accept `-v`/`-q` CLI flags that take precedence over those env vars for that invocation (see "Logging" below).
+`XTRACE=1` enables `set -x` tracing on the `hack/bin/*.sh` entry points. Logging and podman settings come from bashkit and start with `BASHKIT_` (see "Logging" below): verbosity comes from `BASHKIT_VERBOSE`/`BASHKIT_QUIET`/`BASHKIT_LEVEL`, and `BASHKIT_PODMAN_LOG_LEVEL` sets `podman run --log-level` for bashkit's containerized butane, ignition-validate, nginx, yq, envsubst and coreos-installer (it was `PODMAN_LOG_LEVEL`, which nothing reads any more). `generate-ignition-main.sh`'s getopts string still lists `-v`/`-q`, but no case arm handles them: they fall into the `?)` arm (a glob that matches any single character), so either one prints the usage and fails with `-v option is unknown.`
 
-Other Makefiles: `pkg/containers/Makefile` (run as `make -C pkg/containers <target>`, e.g. `container-build-push-ffmpeg`) and `deploy/installer/Makefile` (its own `Makefile`, see "Other Directories" below — note it still calls `ignition-gen-main.sh` with the older `-b`/`-n` flags, which no longer match that script's actual `-f`/`-p` getopts string; treat its ignition-gen targets as stale until fixed).
+Other Makefiles: `deploy/installer/Makefile` (its own `Makefile`, see "Other Directories" below — note it still calls `ignition-gen-main.sh` with the older `-b`/`-n` flags, which no longer match that script's actual `-f`/`-p` getopts string; treat its ignition-gen targets as stale until fixed).
 
 ## First-Time Setup for prod Ignition
 
@@ -73,6 +73,7 @@ $EDITOR deploy/butane/overlays/prod/secrets.env
 - **Entry points** (`hack/bin/*.sh`) source `hack/vendor/bashkit/local/lib/bashkit/os/bk-bootstrap.sh` first, relative to themselves (`${BASH_SOURCE[0]%/*}/../vendor/bashkit/...`), then load bashkit (`import core/contract-utils`, or a `.` line) and call `core::logger_init` once. The bootstrap turns on `errexit`/`nounset`/`pipefail` and defines `import`. Without it, a bashkit library's `import` lines run ImageMagick's `import(1)`, which hangs waiting for a mouse click.
 - **Files inside `hack/vendor/bashkit/`** import their own dependencies by name, so the `local/bin/*` wrappers work from any CWD. A wrapper run as a script sources the bootstrap itself.
 - **`hack/lib/*`** files source their dependencies relative to themselves (`${BASH_SOURCE[0]%/*}/...`) and never source the bootstrap: the entry point that loads them must have done so.
+- **Environment variables bashkit reads all start with `BASHKIT_`** (the one exception is `XTRACE`, shared with forge's own entry points), and bashkit never sets them; bashkit's README *Environment variables* lists them. Set them from outside: forge's `.envrc` sets `BASHKIT_ENV` (default `dev`) and `BASHKIT_LOG_CONFIG_DIR`. `PODMAN_LOG_LEVEL` was renamed `BASHKIT_PODMAN_LOG_LEVEL`, so set the new name. The prefix is only for settings bashkit reads; a variable only forge's own scripts read doesn't take it.
 
 Every sourced file (`hack/lib/*`, `hack/etc/*.env`, and everything in `hack/vendor/bashkit/`) can be sourced any number of times without changing anything. There are no `__*_SOURCED` guard variables, and constants are only defined if they aren't already (`[[ -v X ]] || readonly X="..."`; for an array, test with `declare -p` and declare it with `declare -g`). Each file still loads its own dependencies rather than assuming a caller already did. bashkit's `os/bk-bootstrap.sh` is the one file that keeps a guard.
 
@@ -175,7 +176,7 @@ The `ignition-serve-gen-certs-<overlay>` targets (`hack/bin/ignition-gen-serving
 - `deploy/installer/` — own `Makefile`; downloads FCOS ISOs/qcow2 images and embeds ignition into them via `hack/vendor/bashkit/local/bin/coreos-installer` (podman wrapper) and `coreos-installer iso customize`. Several targets are commented out or reference stale paths (e.g. `hack/vendor/bashkit/lib/virsh/...` missing the `local/` segment) — verify a target actually runs before relying on it.
 - `deploy/k3d/` — k3d cluster configs (see "Staging VM" above)
 - `pkg/workloads/fcos-vm/` — the staging KubeVirt `VirtualMachine`/`Namespace` kustomization, applied to the outer k3d cluster by `hack/bin/kubevirt-vm-manage.sh` (see "Staging VM" above)
-- `pkg/containers/` — own `Makefile`; builds and pushes custom images (`ffmpeg`, `ffmpeg-rpi`, `motion`, `libcamera`, `rpicam-apps`, `envsubst`, `btrfs-progs`, `archlinuxarm`) to `docker.io/steve51516`
+- `pkg/containers/` — Containerfiles for the custom images (`ffmpeg`, `ffmpeg-rpi`, `motion`, `libcamera`, `rpicam-apps`, `envsubst`, `btrfs-progs`, `archlinuxarm`) pushed to `docker.io/steve51516`. Nothing in the repo builds them any more: their `Makefile` was removed in 78a991b, and the rest of the build tooling (`hack/env/podman/build/*.env` and bashkit's `podman/podman-build.sh`) after it. `docs/examples/container-build-env.md` describes that removed tooling.
 - `pkg/charts/` — vendored Helm chart sources; `pkg/schemas/` — JSON value schemas for Helm chart validation
 - `docs/` — extended docs (`ignition-pipeline.md`, `storage-layout.md`, `kubernetes.md`, `networking.md`, `node-provisioning.md`, `staging-vm.md`); `docs/subagent-recommendations.md` recommends working directly from this file for Butane/Ignition/FCOS work rather than delegating to a generic infrastructure subagent, since none of the catalogued ones target FCOS specifically
 
