@@ -49,12 +49,15 @@ generate-kustomize-prod: ## Generate kube manifests for the prod overlay
 
 generate-kustomize: clean generate-kustomize-base generate-kustomize-staging generate-kustomize-prod ## Clean and regenerate kube manifests for all overlays
 
+# TODO create a new k3s token generation script that calls functions moved to bashkit lib/k3s.
 k3s-tokens-generate-base: ## Generate k3s tokens for the base overlay (skips existing secrets)
 	hack/bin/k3s-tokens-generate.sh -l environment=base -p base
 
+# TODO create a new k3s token generation script that calls functions moved to bashkit lib/k3s.
 k3s-tokens-generate-staging: ## Generate k3s tokens for the staging overlay (skips existing secrets)
 	hack/bin/k3s-tokens-generate.sh -l environment=staging -p staging
 
+# TODO create a new k3s token generation script that calls functions moved to bashkit lib/k3s.
 k3s-tokens-generate-prod: ## Generate k3s tokens for the prod overlay (skips existing secrets)
 	hack/bin/k3s-tokens-generate.sh -l environment=prod -p prod
 

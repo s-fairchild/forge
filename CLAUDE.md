@@ -128,14 +128,14 @@ App inclusion is controlled by `apps_enabled` in `hack/env/kube-manifests-gen.en
 
 ## k3s Token Generation
 
-Entry point: `hack/bin/k3s-tokens-generate.sh -p <prefix> [-l <label>]... [-h]`
-Library: `hack/lib/k3s/k3s-gen-token.sh`
+Entry point: `hack/bin/k3s-tokens-generate.sh -p <prefix> [-l <label>]... [-h]` — **removed** in 78a991b along with `hack/lib/`, but the Makefile's `k3s-tokens-generate-*` targets (and `generate-ignition-prod`, `ignition-serve-base` and `ignition-serve-staging`, which depend on them) still call it, so they fail until it is rewritten on bashkit. The paragraph below on secrets describes what it did.
+Library: bashkit's `k3s/token-utils.sh` (`hack/vendor/bashkit/local/lib/bashkit/k3s/token-utils.sh`)
 
 Tokens are **pre-generated before any node boots** and embedded into ignition configs so all server nodes share the same `K3S_TOKEN`. Generating on first boot would require out-of-band coordination between nodes.
 
 Creates podman secrets `k3s-token` and `k3s-token-agent` (skips existing secrets with a warning — delete manually to rotate), then produces `<prefix>-secrets.json` and `<prefix>-secretsdata.json` stored as podman secrets. These JSON files are consumed by the podman file secret driver and can be deployed to `/var/lib/containers/storage/secrets/filedriver/` on a remote host via ignition.
 
-`k3s_gen_token()` tries `openssl rand -hex 32` (primary), falls back to `tr` then `shasum`/`sha256sum`. All produce 64 lowercase hex characters with no trailing newline — `podman_secret_create_replace_from_stdin` uses `printf '%s'` (not a here-string) to avoid a `\n` corrupting the stored token.
+`k3s::token_gen` prints a token from the first generator that works: `k3s::token_gen_openssl` (`openssl rand -hex 32`), then `k3s::token_gen_tr`, then `k3s::token_gen_shasum` (`sha256sum`). A generator whose command is missing, or that fails, falls through to the next. Each generator stores its token in a variable the caller names (a nameref), checks it is 64 lowercase hex characters, and keeps it out of xtrace. `k3s::token_gen` prints it with no trailing newline — `podman::secret_create_replace_from_stdin` uses `printf '%s'` (not a here-string) to avoid a `\n` corrupting the stored token.
 
 ## Staging VM (k3d + KubeVirt)
 
