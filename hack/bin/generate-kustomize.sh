@@ -22,7 +22,7 @@
 #   missing, a directory can't be created, or generate_kube_manifests fails.
 main() {
   log_debug "Starting ${FUNCNAME[0]}($(IFS=' '; echo "$*"))"
-  set_script_name "${SCRIPT_NAME:-}:${FUNCNAME[0]}"
+  CONSOLE_LOG="false" set_script_name "${SCRIPT_NAME:-}:${FUNCNAME[0]}"
 
   core::require_operands 3 "$@" || return
   local -r base="${1}"
@@ -116,7 +116,7 @@ get_app_name() {
 #   1 if an operand is missing or no overlay directories are found; 0 otherwise.
 generate_kube_manifests() {
   log_debug "Starting ${FUNCNAME[0]}($(IFS=' '; echo "$*"))"
-  set_script_name "${SCRIPT_NAME:-}:${FUNCNAME[0]}"
+  CONSOLE_LOG="false" set_script_name "${SCRIPT_NAME:-}:${FUNCNAME[0]}"
 
   core::require_operands 3 "$@" || return
   local -r pkgs="${1}"
@@ -125,12 +125,11 @@ generate_kube_manifests() {
   log_debug "$(declare -p base dest overlay)"
 
   local -a pkg_overlays=()
-  mapfile -t \
-    < <(find "${pkgs}" -type d -name "${overlay}") \
-    pkg_overlays
+  mapfile -t < <(find "${pkgs}" -type d -name "${overlay}") pkg_overlays
 
   if [[ ! -v pkg_overlays ]]; then
-    core::fail "No overlays were found in ${pkgs}." || return
+    log_error "No overlays were found in ${pkgs}." || return
+    return 1
   fi
   readonly pkg_overlays
   log_debug "$(declare -p pkg_overlays)"
@@ -145,9 +144,11 @@ generate_kube_manifests() {
       log_debug "$(declare -p manifest_out)"
 
       if ! kube::kustomize_build "${k}" > "${manifest_out}"; then
-        core::fail "kustomize build failed: ${k}" || return
+        log_error "kustomize build failed: ${k}"
+        return 1
       fi
-      log_info "manifest_out: ${manifest_out}"
+
+      log_info "Manifest built: ${manifest_out}"
     fi
   done
 }

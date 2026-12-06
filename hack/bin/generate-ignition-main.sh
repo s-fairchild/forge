@@ -50,7 +50,6 @@ USAGE
 #   0 on success; exits 0 on -h; non-zero (via log_fatal or fatal) on any
 #   option, merge, or secret-store failure.
 main() {
-  set_script_name "${SCRIPT_NAME:-}:${FUNCNAME[0]}"
   log_debug "Starting ${FUNCNAME[0]}($(IFS=' '; echo "$*"))"
 
   local -a labels=() secret_mounts=()
@@ -96,23 +95,23 @@ main() {
 
   # shellcheck disable=SC2034  # ignition_main is populated by name via nameref in ignition::gen_config_merge_inlines()
   local ignition_main
-  ignition::gen_config_merge_inlines "${butane_file}" \
-    ignition_main \
-    secret_mounts \
-    || core::fail "ignition_gen_config_merge_inlines failed." \
-      || return
+  if ! ignition::gen_config_merge_inlines "${butane_file}" ignition_main secret_mounts; then
+    core::fail "failed to compile merged butane inline configs into JSON: ${butane_file}" || return
+  fi
 
   labels+=("-l" "format=ignition")
-  podman::secret_create_replace_from_stdin "${labels[@]}" \
-    "ignition-${ignition_secret_postfix}" \
-    <<< "${ignition_main}" \
-    || core::fail "podman::secret_create_replace_from_stdin failed." \
-      || return
+  local -r podman_secret_name="ignition-${ignition_secret_postfix}"
+  if ! podman::secret_create_replace_from_stdin "${labels[@]}" "${podman_secret_name}" <<< "${ignition_main}"; then
+    core::fail "failed to create podman secret ${podman_secret_name}" || return
+  fi
 }
 
 # shellcheck source=../vendor/bashkit/local/lib/bashkit/os/bk-bootstrap.sh
 . "${BASH_SOURCE[0]%/*}/../vendor/bashkit/local/lib/bashkit/os/bk-bootstrap.sh"
 
+# Sourcing /dev/null to allow shellcheck to follow the provided sources.
+# The directives are only following if . or source is passed next.
+#
 # shellcheck source=../vendor/bash-logger/logging.sh
 . /dev/null
 # shellcheck source=../vendor/bashkit/local/lib/bashkit/core/logger-utils.sh
@@ -122,11 +121,12 @@ import core/logger-utils.sh
 . /dev/null
 import core/contract-utils.sh
 # shellcheck source=../vendor/bashkit/local/lib/bashkit/ignition/ignition.sh
+. /dev/null
 import ignition/ignition.sh
 # shellcheck source=../vendor/bashkit/local/lib/bashkit/podman/podman-secret.sh
 . /dev/null
 import podman/podman-secret.sh
 
-core::logger_init --name "$(basename "$0")"
+core::logger_init --name "$(basename "${0}")"
 
 main "$@"

@@ -81,9 +81,17 @@ git::submodule_require "${BASH_SOURCE[0]%/*}/../vendor/bashkit/local/lib/bashkit
 # Sourced, not imported: `import` is defined by the bootstrap itself.
 # shellcheck source=../vendor/bashkit/local/lib/bashkit/os/bk-bootstrap.sh
 . "${BASH_SOURCE[0]%/*}/../vendor/bashkit/local/lib/bashkit/os/bk-bootstrap.sh"
+
+# Sourcing /dev/null to allow shellcheck to follow the provided sources.
+# The directives are only following if . or source is passed next.
+#
+# shellcheck source=../vendor/bash-logger/logging.sh
+. /dev/null
 # shellcheck source=../vendor/bashkit/local/lib/bashkit/openssl/cert-utils.sh
+. /dev/null
 import "${BASH_SOURCE[0]%/*}/../vendor/bashkit/local/lib/bashkit/openssl/cert-utils.sh"
 # shellcheck source=../vendor/bashkit/local/lib/bashkit/podman/podman-secret.sh
+. /dev/null
 import "${BASH_SOURCE[0]%/*}/../vendor/bashkit/local/lib/bashkit/podman/podman-secret.sh"
 
 core::logger_init --name "$(basename "$0")"
