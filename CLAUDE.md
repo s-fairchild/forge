@@ -53,7 +53,7 @@ make k3d-cluster-create-staging
 make k3d-cluster-delete-staging
 ```
 
-`XTRACE=1` enables `set -x` tracing on the `hack/bin/*.sh` entry points. Logging and podman settings come from bashkit and start with `BASHKIT_` (see "Logging" below): verbosity comes from `BASHKIT_VERBOSE`/`BASHKIT_QUIET`/`BASHKIT_LEVEL`, and `BASHKIT_PODMAN_LOG_LEVEL` sets `podman run --log-level` for bashkit's containerized butane, ignition-validate, nginx, yq, envsubst and coreos-installer (it was `PODMAN_LOG_LEVEL`, which nothing reads any more). `generate-ignition-main.sh`'s getopts string still lists `-v`/`-q`, but no case arm handles them: they fall into the `?)` arm (a glob that matches any single character), so either one prints the usage and fails with `-v option is unknown.`
+`XTRACE=1` enables `set -x` tracing on the `hack/bin/*.sh` entry points. Logging and podman settings come from bashkit and start with `BASHKIT_` (see "Logging" below): verbosity comes from `BASHKIT_VERBOSE`/`BASHKIT_QUIET`/`BASHKIT_LEVEL`, and `BASHKIT_PODMAN_LOG_LEVEL` sets `podman run --log-level` for bashkit's containerized butane, ignition-validate, nginx, yq, envsubst and coreos-installer (it was `PODMAN_LOG_LEVEL`, which nothing reads any more).
 
 Other Makefiles: `deploy/installer/Makefile` (its own `Makefile`, see "Other Directories" below — note it still calls `ignition-gen-main.sh` with the older `-b`/`-n` flags, which no longer match that script's actual `-f`/`-p` getopts string; treat its ignition-gen targets as stale until fixed).
 

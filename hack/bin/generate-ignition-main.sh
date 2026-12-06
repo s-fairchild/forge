@@ -55,7 +55,7 @@ main() {
   local -a labels=() secret_mounts=()
   local ignition_secret_postfix="" butane_file="" opt
   local -i OPTIND=1
-  while getopts ':s:p:l:f:vqh' opt; do
+  while getopts ':s:p:l:f:h' opt; do
     case "${opt}" in
       p)
         core::is_option_arg_dup "${opt}" "${ignition_secret_postfix}"

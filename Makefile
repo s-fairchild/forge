@@ -65,24 +65,27 @@ deploy_butane_path := deploy/butane
 
 generate-ignition-base: generate-kustomize-base ## Compile and store the base ignition config as a podman secret
 	hack/bin/generate-ignition-main.sh \
-					-f ${deploy_butane_path}/base/main.bu \
-					-p base \
-					-l environment=base
+		-f ${deploy_butane_path}/base/main.bu \
+		-p base \
+		-l environment=base
 
 generate-ignition-staging: generate-kustomize-staging ## Compile and store the staging ignition config as a podman secret
-	hack/bin/generate-ignition-main.sh -f ${deploy_butane_path}/overlays/staging/main.bu \
-								  -p staging \
-								  -l environment=staging
+	hack/bin/generate-ignition-main.sh \
+		-f ${deploy_butane_path}/overlays/staging/main.bu \
+		-p staging \
+		-l environment=staging
 
 generate-ignition-rpi4-0: k3s-tokens-generate ## Compile and store the rpi4-0 ignition config (BROKEN: depends on nonexistent k3s-tokens-generate target)
-	hack/bin/generate-ignition-main.sh -f ${deploy_butane_path}/overlays/rpi4-0/main.bu \
-								  -p rpi4-0 \
-								  -l environment=rpi4-0
+	hack/bin/generate-ignition-main.sh \
+		-f ${deploy_butane_path}/overlays/rpi4-0/main.bu \
+		-p rpi4-0 \
+		-l environment=rpi4-0
 
 generate-ignition-prod: generate-kustomize k3s-tokens-generate-prod ## Compile and store the prod ignition config as a podman secret
-	hack/bin/generate-ignition-main.sh -f ${deploy_butane_path}/overlays/prod/main.bu \
-								  -p prod \
-								  -l environment=prod
+	hack/bin/generate-ignition-main.sh \
+		-f ${deploy_butane_path}/overlays/prod/main.bu \
+		-p prod \
+		-l environment=prod
 
 generate-ignition: generate-ignition-base generate-ignition-staging generate-ignition-rpi4-0 generate-ignition-prod
 
