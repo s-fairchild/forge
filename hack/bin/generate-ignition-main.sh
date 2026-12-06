@@ -30,19 +30,18 @@ import ignition/ignition.sh
 import podman/podman-secret.sh
 
 usage() {
-  set_script_name "${SCRIPT_NAME:-}:${FUNCNAME[0]}"
   cat <<USAGE >&2
-Usage: ${0##*/} -f butane_file -p ignition_secret_postfix [-s secret_name]...
+Usage: ${0##*/} -f butane_file -p ignition_payload_secret_name [-s secret_name]...
                  [-l label]... [-h]
 
 Recursively compile a root butane config, merging its inline references, and
 store the resulting ignition JSON as a podman secret named
-ignition-<ignition_secret_postfix>.
+ignition-<ignition_payload_secret_name>.
 
 Options:
   -f butane_file             Path to the root butane config to compile and
                              merge. (required)
-  -p ignition_secret_postfix Suffix appended to "ignition-" to form the
+  -p ignition_payload_secret_name Suffix appended to "ignition-" to form the
                              podman secret name (e.g. -p prod stores the
                              result as "ignition-prod"). (required)
   -s secret_name             Podman secret name to mount into the butane
@@ -50,7 +49,7 @@ Options:
                              files/secrets/<secret_name>. May be specified
                              multiple times.
   -l label                   Additional "key=value" label to attach to the
-                             ignition-<ignition_secret_postfix> secret. May
+                             ignition-<ignition_payload_secret_name> secret. May
                              be specified multiple times.
   -h                         Print this help message and exit.
 USAGE
@@ -61,7 +60,7 @@ USAGE
 # Entry point: parses CLI flags, merges the root butane config's inline
 # references into a single ignition document with
 # ignition::gen_config_merge_inlines, and stores the compiled result as the
-# podman secret ignition-<ignition_secret_postfix> with
+# podman secret ignition-<ignition_payload_secret_name> with
 # podman::secret_create_replace_from_stdin, labeled format=ignition.
 #
 # Globals:
@@ -74,16 +73,18 @@ USAGE
 #   0 on success; exits 0 on -h; non-zero (via log_fatal or fatal) on any
 #   option, merge, or secret-store failure.
 main() {
+  os::logger_init --name "${0##*/}:${FUNCNAME[0]}"
   log_debug "Starting ${FUNCNAME[0]}($(IFS=' '; echo "$*"))"
 
   local -a labels=() secret_mounts=()
-  local ignition_secret_postfix="" butane_file="" opt
+  local ignition_payload_secret_name="" butane_file="" opt
+  local ignition_payload_secret_name_prefix="ignition-payload-"
   local -i OPTIND=1
   while getopts ':s:p:l:f:h' opt; do
     case "${opt}" in
       p)
-        core::is_option_arg_dup "${opt}" "${ignition_secret_postfix}"
-        ignition_secret_postfix="${OPTARG}"
+        core::is_option_arg_dup "${opt}" "${ignition_payload_secret_name}"
+        ignition_payload_secret_name="${ignition_payload_secret_name_prefix}${OPTARG}"
         ;;
       s) secret_mounts+=("${OPTARG}"); ;;
       l) labels+=("-${opt}" "${OPTARG}"); ;;
@@ -103,19 +104,26 @@ main() {
     esac
   done
   shift $((OPTIND - 1))
-  readonly ignition_secret_postfix butane_file
+  readonly butane_file
 
   if [[ -z "${butane_file}" ]]; then
     usage
     os::throw "-f option must be provided." || return
-  elif [[ -z "${ignition_secret_postfix}" ]]; then
-    usage
-    os::throw "-p option must be provided." || return
   elif [[ ! -f "${butane_file}" ]]; then
     usage
     os::throw "file not found: ${butane_file}" || return
   fi
-  log_debug "$(declare -p ignition_secret_postfix labels butane_file)"
+
+  if [[ -z "${ignition_payload_secret_name}" ]]; then
+    log_debug "Generating ignition payload podman secret name based on the parent directory of the butane file."
+    log_warn "User ignition payload podman secret name postfix was provided. Generating podman secret postfix."
+    ignition_payload_secret_name="${butane_file%"${butane_file##*[!/]}"}"
+    ignition_payload_secret_name="${ignition_payload_secret_name_prefix}${ignition_payload_secret_name##*/}"
+  fi
+  readonly ignition_payload_secret_name
+  log_info "Ignition payload will be saved in podman secret: ${ignition_payload_secret_name}"
+
+  log_debug "$(declare -p ignition_payload_secret_name labels butane_file)"
 
   # shellcheck disable=SC2034  # ignition_main is populated by name via nameref in ignition::gen_config_merge_inlines()
   local ignition_main
@@ -123,13 +131,36 @@ main() {
     os::throw "failed to compile merged butane inline configs into JSON: ${butane_file}" || return
   fi
 
-  labels+=("-l" "format=ignition")
-  local -r podman_secret_name="ignition-${ignition_secret_postfix}"
-  if ! podman::secret_create_replace_from_stdin "${labels[@]}" "${podman_secret_name}" <<< "${ignition_main}"; then
-    os::throw "failed to create podman secret ${podman_secret_name}" || return
+  local butane_variant butane_version
+  eval "$(
+    core::yq -o shell \
+      '{"butane_variant": .variant, "butane_version": .version}' \
+      "${butane_file}"
+  )"
+  readonly butane_variant butane_version
+
+  # TODO create a reusable library function that will add labels into an array with -l for the user.
+  labels+=(
+    "-l"
+    "butane_spec_version=${butane_version}"
+    "-l"
+    "butane_spec_variant=${butane_variant}"
+    "-l"
+    "butane_bin_version=$(ignition::butane -- --version)"
+    "-l"
+    # TODO move this into local/lib/podman/ and/or ignition/butane.sh
+    # Returns RepoDigest array element that matches the Digest string of the image used.
+    "butane_image_digest=$(
+      podman image \
+        inspect \
+        "${__BASHKIT_LIB_BUTANE_CONTAINER_IMAGE}" \
+        --format '{{$d := .Digest}}{{range .RepoDigests}}{{if eq (index (split . "@") 1) $d}}{{.}}{{end}}{{end}}'
+    )"
+  )
+
+  if ! podman::secret_create_replace_from_stdin "${labels[@]}" "${ignition_payload_secret_name}" <<< "${ignition_main}"; then
+    os::throw "failed to create podman secret: ${ignition_payload_secret_name}" || return
   fi
 }
-
-os::logger_init --name "$(basename "${0}")"
 
 main "$@"
