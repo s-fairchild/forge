@@ -9,6 +9,23 @@
 # os/bk-bootstrap.sh, sourced below, sets errexit, nounset and pipefail.
 set -o noclobber
 
+# shellcheck source=../vendor/bashkit/local/lib/bashkit/os/bk-bootstrap.sh
+. "${BASH_SOURCE[0]%/*}/../vendor/bashkit/local/lib/bashkit/os/bk-bootstrap.sh"
+# shellcheck source=../vendor/bash-logger/logging.sh
+. /dev/null
+# shellcheck source=../vendor/bashkit/local/lib/bashkit/os/logger.sh
+. /dev/null
+import os/logger.sh
+# shellcheck source=../vendor/bashkit/local/lib/bashkit/core/yq-utils.sh
+. /dev/null
+import core/yq-utils.sh
+# shellcheck source=../vendor/bashkit/local/lib/bashkit/podman/podman-secret.sh
+. /dev/null
+import podman/podman-secret.sh
+# shellcheck source=../vendor/bashkit/local/lib/bashkit/kube/kube.sh
+. /dev/null
+import kube/kube.sh
+
 usage() {
   set_script_name "${SCRIPT_NAME:-}:${FUNCNAME[0]}"
   cat <<USAGE >&2
@@ -123,11 +140,11 @@ main() {
       h) usage; return 0 ;;
       :)
         usage
-        core::fail "$(basename "${0}") -${OPTARG} operand is required." || return
+        os::throw "$(basename "${0}") -${OPTARG} operand is required." || return
         ;;
       ?)
         usage
-        core::fail "$(basename "${0}") -${OPTARG} option is unknown." || return
+        os::throw "$(basename "${0}") -${OPTARG} option is unknown." || return
         ;;
     esac
   done
@@ -137,19 +154,19 @@ main() {
 
   if [[ -n "${create}" ]] && [[ -z "${ignition_secret}" ]]; then
     usage
-    core::fail "[-c -i] create mode requires the podman ignition payload secret name." || return
+    os::throw "[-c -i] create mode requires the podman ignition payload secret name." || return
   elif [[ -n "${delete}" ]]; then
     usage
-    core::fail "-d is not implemented yet." || return
+    os::throw "-d is not implemented yet." || return
   elif [[ -z "${kustomize_dir}" ]]; then
     usage
-    core::fail "$(basename "${0}") -k [kustomize_dir] operand must be provided." || return
+    os::throw "$(basename "${0}") -k [kustomize_dir] operand must be provided." || return
   fi
 
   log_info "Building manifests from kustomize directory ${kustomize_dir}"
   local manifests
   if ! manifests="$(kube::kustomize_build "${kustomize_dir}")"; then
-    core::fail "kustomize build failed: ${kustomize_dir}" || return
+    os::throw "kustomize build failed: ${kustomize_dir}" || return
   fi
   readonly manifests
 
@@ -158,12 +175,12 @@ main() {
       'select(.kind == "Namespace") | .metadata.name' \
       <<< "${manifests}")"; then
 
-    core::fail "failed to get namespace from manifests." || return
+    os::throw "failed to get namespace from manifests." || return
   fi
   readonly namespace
 
   if ! podman::secret_exists "${ignition_secret}"; then
-    core::fail "podman secret does not exist: ${ignition_secret}" || return
+    os::throw "podman secret does not exist: ${ignition_secret}" || return
   fi
 
   # Apply in the background and wait only for the Namespace, which the Secret
@@ -187,7 +204,7 @@ main() {
       | .cloudInitConfigDrive.secretRef.name' \
       <<< "${manifests}")"; then
 
-    core::fail "failed to get cloudInitConfigDrive secretRef name from 
+    os::throw "failed to get cloudInitConfigDrive secretRef name from 
                   manifests (k8s ignition payload secret reference)" \
       || return
   fi
@@ -208,20 +225,20 @@ main() {
       }' \
   | kube::kubectl_apply - --server-side \
     || {
-      core::fail "Failed to create secret ${k8s_ignition_secret_name} in namespace ${namespace}" || return
+      os::throw "Failed to create secret ${k8s_ignition_secret_name} in namespace ${namespace}" || return
     }
 
   local fcos_vm_name
   if ! fcos_vm_name="$(core::yq eval \
       'select(.kind == "VirtualMachine") | .metadata.name' \
       <<< "${manifests}")"; then
-    core::fail "failed to get the VirtualMachine name from manifests." || return
+    os::throw "failed to get the VirtualMachine name from manifests." || return
   fi
   readonly fcos_vm_name
   log_debug "$(declare -p fcos_vm_name)"
 
   wait "${vm_apply_pid}" \
-    || core::fail "kube::kubectl_apply exited $?" \
+    || os::throw "kube::kubectl_apply exited $?" \
     || return
 
   kube::kubectl_wait -n "${namespace}" \
@@ -229,24 +246,6 @@ main() {
      -r "virtualmachines/${fcos_vm_name}"
 }
 
-# shellcheck source=../vendor/bashkit/local/lib/bashkit/os/bk-bootstrap.sh
-. "${BASH_SOURCE[0]%/*}/../vendor/bashkit/local/lib/bashkit/os/bk-bootstrap.sh"
-
-# shellcheck source=../vendor/bash-logger/logging.sh
-. /dev/null
-# shellcheck source=../vendor/bashkit/local/lib/bashkit/core/logger-utils.sh
-. /dev/null
-import core/logger-utils.sh
-# shellcheck source=../vendor/bashkit/local/lib/bashkit/core/yq-utils.sh
-. /dev/null
-import core/yq-utils.sh
-# shellcheck source=../vendor/bashkit/local/lib/bashkit/podman/podman-secret.sh
-. /dev/null
-import podman/podman-secret.sh
-# shellcheck source=../vendor/bashkit/local/lib/bashkit/kube/kube.sh
-. /dev/null
-import kube/kube.sh
-
-core::logger_init --name "$(basename "$0")"
+os::logger_init --name "$(basename "$0")"
 
 main "$@"

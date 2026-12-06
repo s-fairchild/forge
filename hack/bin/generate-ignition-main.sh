@@ -5,6 +5,30 @@
 
 set -o noclobber
 
+# shellcheck source=../lib/git/submodule.sh
+. "${BASH_SOURCE[0]%/*}/../lib/git/submodule.sh"
+git::submodule_require "${BASH_SOURCE[0]%/*}/../vendor/bashkit/local/lib/bashkit/os/bk-bootstrap.sh"
+# Sourced, not imported: `import` is defined by the bootstrap itself.
+# shellcheck source=../vendor/bashkit/local/lib/bashkit/os/bk-bootstrap.sh
+. "${BASH_SOURCE[0]%/*}/../vendor/bashkit/local/lib/bashkit/os/bk-bootstrap.sh"
+# Sourcing /dev/null to allow shellcheck to follow the provided sources.
+# The directives are only following if . or source is passed next.
+#
+# shellcheck source=../vendor/bash-logger/logging.sh
+. /dev/null
+# shellcheck source=../vendor/bashkit/local/lib/bashkit/os/logger.sh
+. /dev/null
+import os/logger.sh
+# shellcheck source=../vendor/bashkit/local/lib/bashkit/core/contract-utils.sh
+. /dev/null
+import core/contract-utils.sh
+# shellcheck source=../vendor/bashkit/local/lib/bashkit/ignition/ignition.sh
+. /dev/null
+import ignition/ignition.sh
+# shellcheck source=../vendor/bashkit/local/lib/bashkit/podman/podman-secret.sh
+. /dev/null
+import podman/podman-secret.sh
+
 usage() {
   set_script_name "${SCRIPT_NAME:-}:${FUNCNAME[0]}"
   cat <<USAGE >&2
@@ -70,11 +94,11 @@ main() {
       h) usage; return 0; ;;
       :)
         usage
-        core::fail "-${OPTARG} operand is required." || return
+        os::throw "-${OPTARG} operand is required." || return
         ;;
       ?)
         usage
-        core::fail "-${OPTARG} option is unknown." || return
+        os::throw "-${OPTARG} option is unknown." || return
         ;;
     esac
   done
@@ -83,50 +107,29 @@ main() {
 
   if [[ -z "${butane_file}" ]]; then
     usage
-    core::fail "-f option must be provided." || return
+    os::throw "-f option must be provided." || return
   elif [[ -z "${ignition_secret_postfix}" ]]; then
     usage
-    core::fail "-p option must be provided." || return
+    os::throw "-p option must be provided." || return
   elif [[ ! -f "${butane_file}" ]]; then
     usage
-    core::fail "file not found: ${butane_file}" || return
+    os::throw "file not found: ${butane_file}" || return
   fi
   log_debug "$(declare -p ignition_secret_postfix labels butane_file)"
 
   # shellcheck disable=SC2034  # ignition_main is populated by name via nameref in ignition::gen_config_merge_inlines()
   local ignition_main
   if ! ignition::gen_config_merge_inlines "${butane_file}" ignition_main secret_mounts; then
-    core::fail "failed to compile merged butane inline configs into JSON: ${butane_file}" || return
+    os::throw "failed to compile merged butane inline configs into JSON: ${butane_file}" || return
   fi
 
   labels+=("-l" "format=ignition")
   local -r podman_secret_name="ignition-${ignition_secret_postfix}"
   if ! podman::secret_create_replace_from_stdin "${labels[@]}" "${podman_secret_name}" <<< "${ignition_main}"; then
-    core::fail "failed to create podman secret ${podman_secret_name}" || return
+    os::throw "failed to create podman secret ${podman_secret_name}" || return
   fi
 }
 
-# shellcheck source=../vendor/bashkit/local/lib/bashkit/os/bk-bootstrap.sh
-. "${BASH_SOURCE[0]%/*}/../vendor/bashkit/local/lib/bashkit/os/bk-bootstrap.sh"
-
-# Sourcing /dev/null to allow shellcheck to follow the provided sources.
-# The directives are only following if . or source is passed next.
-#
-# shellcheck source=../vendor/bash-logger/logging.sh
-. /dev/null
-# shellcheck source=../vendor/bashkit/local/lib/bashkit/core/logger-utils.sh
-. /dev/null
-import core/logger-utils.sh
-# shellcheck source=../vendor/bashkit/local/lib/bashkit/core/contract-utils.sh
-. /dev/null
-import core/contract-utils.sh
-# shellcheck source=../vendor/bashkit/local/lib/bashkit/ignition/ignition.sh
-. /dev/null
-import ignition/ignition.sh
-# shellcheck source=../vendor/bashkit/local/lib/bashkit/podman/podman-secret.sh
-. /dev/null
-import podman/podman-secret.sh
-
-core::logger_init --name "$(basename "${0}")"
+os::logger_init --name "$(basename "${0}")"
 
 main "$@"

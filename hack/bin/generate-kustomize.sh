@@ -4,6 +4,23 @@
 
 [[ "${XTRACE:-0}" -eq 1 ]] && set -x
 
+# shellcheck source=../lib/git/submodule.sh
+. "${BASH_SOURCE[0]%/*}/../lib/git/submodule.sh"
+git::submodule_require "${BASH_SOURCE[0]%/*}/../vendor/bashkit/local/lib/bashkit/os/bk-bootstrap.sh"
+# Sourced, not imported: `import` is defined by the bootstrap itself.
+# shellcheck source=../vendor/bashkit/local/lib/bashkit/os/bk-bootstrap.sh
+. "${BASH_SOURCE[0]%/*}/../vendor/bashkit/local/lib/bashkit/os/bk-bootstrap.sh"
+# shellcheck source=../vendor/bashkit/local/lib/bashkit/os/logger.sh
+. /dev/null
+import os/logger.sh
+# shellcheck source=../etc/kube-manifests-gen.env
+. /dev/null
+import "${BASH_SOURCE[0]%/*}/../etc/kube-manifests-gen.env"
+# shellcheck source=../vendor/bashkit/local/lib/bashkit/kube/kube.sh
+. /dev/null
+import kube/kube.sh
+
+
 # main(base_dir manifests overlay)
 #
 # Entry point. Creates <base_dir> and <manifests> if needed, then delegates to
@@ -31,14 +48,14 @@ main() {
   log_debug "$(declare -p base out overlay)"
 
   mkdir -p "${base}" || {
-    core::fail "failed to create directory: ${base}" || return
+    os::throw "failed to create directory: ${base}" || return
   }
   mkdir -p "${out}" || {
-     core::fail "failed to create directory: ${out}" || return
+     os::throw "failed to create directory: ${out}" || return
   }
 
   if ! generate_kube_manifests "${base}" "${out}" "${overlay}"; then
-    core::fail "failed to generate kube manifests." || return
+    os::throw "failed to generate kube manifests." || return
   fi
 }
 
@@ -153,20 +170,6 @@ generate_kube_manifests() {
   done
 }
 
-# shellcheck source=../vendor/bashkit/local/lib/bashkit/os/bk-bootstrap.sh
-. "${BASH_SOURCE[0]%/*}/../vendor/bashkit/local/lib/bashkit/os/bk-bootstrap.sh"
-# shellcheck source=../vendor/bash-logger/logging.sh
-. /dev/null
-# shellcheck source=../vendor/bashkit/local/lib/bashkit/core/logger-utils.sh
-. /dev/null
-import core/logger-utils.sh
-# shellcheck source=../etc/kube-manifests-gen.env
-. /dev/null
-import "${BASH_SOURCE[0]%/*}/../etc/kube-manifests-gen.env"
-# shellcheck source=../vendor/bashkit/local/lib/bashkit/kube/kube.sh
-. /dev/null
-import kube/kube.sh
-
-core::logger_init --name "$(basename "$0")"
+os::logger_init --name "$(basename "$0")"
 
 main "$@"

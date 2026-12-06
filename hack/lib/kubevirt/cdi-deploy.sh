@@ -5,6 +5,17 @@
 
 set -euCho pipefail
 
+# shellcheck source=../git/submodule.sh
+. "${BASH_SOURCE[0]%/*}/../git/submodule.sh"
+git::submodule_require "${BASH_SOURCE[0]%/*}/../../vendor/bash-logger/logging.sh"
+git::submodule_require "${BASH_SOURCE[0]%/*}/../../vendor/bashkit/local/lib/bashkit/os/logger.sh"
+# shellcheck source=../../vendor/bashkit/local/lib/bashkit/kube/kube.sh
+. /dev/null
+import kube/kube.sh
+# shellcheck source=../../vendor/bashkit/local/lib/bashkit/os/logger.sh
+. /dev/null
+import os/logger.sh
+
 ###############################
 ### Configuration Constants ###
 ###############################
@@ -50,7 +61,7 @@ kubevirt::cdi_deploy() {
   local -r kustomize_dir="${1:-${__CDI_KUSTOMIZATION_DEFAULT}}"
 
   if ! [[ -d "${kustomize_dir}" ]]; then
-    core::fail "kustomize dir not found: ${kustomize_dir}" || return
+    os::throw "kustomize dir not found: ${kustomize_dir}" || return
   fi
 
   kube::kustomize_build_apply "${kustomize_dir}/operator"
@@ -59,14 +70,3 @@ kubevirt::cdi_deploy() {
   kube::kustomize_build_apply "${kustomize_dir}/cr"
   kube::kubectl_wait -n "${__CDI_NAMESPACE}" -r "${__CDI_CR_CDI}"
 }
-
-# shellcheck source=../git/submodule.sh
-. "${BASH_SOURCE[0]%/*}/../git/submodule.sh"
-git::submodule_require "${BASH_SOURCE[0]%/*}/../../vendor/bash-logger/logging.sh"
-git::submodule_require "${BASH_SOURCE[0]%/*}/../../vendor/bashkit/local/lib/bashkit/core/logger-utils.sh"
-
-# shellcheck source=../../vendor/bashkit/local/lib/bashkit/core/logger-utils.sh
-. "${BASH_SOURCE[0]%/*}/../../vendor/bashkit/local/lib/bashkit/core/logger-utils.sh"
-
-# shellcheck source=../../vendor/bashkit/local/lib/bashkit/kube/kube.sh
-. "${BASH_SOURCE[0]%/*}/../../vendor/bashkit/local/lib/bashkit/kube/kube.sh"

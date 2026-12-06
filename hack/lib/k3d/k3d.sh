@@ -4,6 +4,20 @@
 # k3d config, and merge its kubeconfig into the user's. k3d runs through sudo
 # (k3d::sudo_k3d), since the clusters are rootful.
 
+# shellcheck source=../git/submodule.sh
+. "${BASH_SOURCE[0]%/*}/../git/submodule.sh"
+git::submodule_require "${BASH_SOURCE[0]%/*}/../../vendor/bash-logger/logging.sh" \
+  || return
+git::submodule_require "${BASH_SOURCE[0]%/*}/../../vendor/bashkit/local/lib/bashkit/os/logger.sh" \
+  || return
+
+# shellcheck source=../../vendor/bashkit/local/lib/bashkit/core/yq-utils.sh
+. /dev/null
+import core/yq-utils.sh
+# shellcheck source=../../vendor/bashkit/local/lib/bashkit/os/logger.sh
+. /dev/null
+import os/logger.sh
+
 # k3d::sudo_k3d(args...)
 #
 # Runs `sudo k3d <args>`.
@@ -132,17 +146,23 @@ k3d::get_cluster_name_from_config() {
   core::require_operands 1 "$@" || return
   local -r config="${1}"
 
-  [[ -n "${config}" ]] || { core::fail "config=\$1 cannot be empty string." || return; }
-  [[ -f "${config}" ]] || { core::fail "file not found: ${config}" || return; }
+  if [[ -z "${config}" ]]; then
+    os::throw "config=\$1 cannot be empty string." || return
+  fi
+
+  if [[ ! -f "${config}" ]]; then
+    os::throw "file not found: ${config}" || return
+  fi
 
   local -r metadata_name_key='.metadata.name'
   local cluster
-  cluster="$(
+  if ! cluster="$(
     core::yq eval \
       "${metadata_name_key}" \
       "${config}" \
-      || { core::fail "failed to read .metadata.name from ${config}" || return; }
-  )"
+  )"; then
+    os::throw "failed to read .metadata.name from ${config}" || return
+  fi
   readonly cluster
   log_debug "$(declare -p cluster)"
 
@@ -214,19 +234,3 @@ k3d::merge_kubeconfig_with_user() {
     "s/${host}:${hostPort}/${hostIP}:${hostPort}/" \
     "${kubeconfig}"
 }
-
-# shellcheck source=../git/submodule.sh
-. "${BASH_SOURCE[0]%/*}/../git/submodule.sh"
-git::submodule_require "${BASH_SOURCE[0]%/*}/../../vendor/bash-logger/logging.sh" \
-  || return
-git::submodule_require "${BASH_SOURCE[0]%/*}/../../vendor/bashkit/local/lib/bashkit/core/logger-utils.sh" \
-  || return
-
-# shellcheck source=../../vendor/bashkit/local/lib/bashkit/core/logger-utils.sh
-. "${BASH_SOURCE[0]%/*}/../../vendor/bashkit/local/lib/bashkit/core/logger-utils.sh"
-
-# shellcheck source=../../vendor/bashkit/local/bin/yq
-. "${BASH_SOURCE[0]%/*}/../../vendor/bashkit/local/bin/yq"
-
-# shellcheck source=../../vendor/bashkit/local/lib/bashkit/core/yq-utils.sh
-. "${BASH_SOURCE[0]%/*}/../../vendor/bashkit/local/lib/bashkit/core/yq-utils.sh"

@@ -3,6 +3,27 @@
 # Generate a self-signed TLS key and certificate for serving ignition, stored as
 # podman secrets.
 
+# shellcheck source=../lib/git/submodule.sh
+. "${BASH_SOURCE[0]%/*}/../lib/git/submodule.sh"
+git::submodule_require "${BASH_SOURCE[0]%/*}/../vendor/bashkit/local/lib/bashkit/os/bk-bootstrap.sh"
+# Sourced, not imported: `import` is defined by the bootstrap itself.
+# shellcheck source=../vendor/bashkit/local/lib/bashkit/os/bk-bootstrap.sh
+. "${BASH_SOURCE[0]%/*}/../vendor/bashkit/local/lib/bashkit/os/bk-bootstrap.sh"
+# Sourcing /dev/null to allow shellcheck to follow the provided sources.
+# The directives are only following if . or source is passed next.
+#
+# shellcheck source=../vendor/bash-logger/logging.sh
+. /dev/null
+# shellcheck source=../vendor/bashkit/local/lib/bashkit/os/logger.sh
+. /dev/null
+import os/logger.sh
+# shellcheck source=../vendor/bashkit/local/lib/bashkit/openssl/cert-utils.sh
+. /dev/null
+import openssl/cert-utils.sh
+# shellcheck source=../vendor/bashkit/local/lib/bashkit/podman/podman-secret.sh
+. /dev/null
+import podman/podman-secret.sh
+
 # main(environment [cert_options...])
 #
 # Generates an nginx TLS private key with openssl::private_key_gen and a
@@ -55,7 +76,7 @@ main() {
       -l "ssl=key" \
       "${key_name}"; then
 
-      core::fail "failed to generate and save podman secret: ${key_name}" \
+      os::throw "failed to generate and save podman secret: ${key_name}" \
         || return
   fi
 
@@ -67,33 +88,13 @@ main() {
     -l "ssl=cert" \
     "${cert_name}"; then
 
-    core::fail "failed to generate self signed certificate and/or failed to create podman secret: ${cert_name}" \
+    os::throw "failed to generate self signed certificate and/or failed to create podman secret: ${cert_name}" \
       || return
   fi
 
   log_info "Self signed certificate saved in podman secret: ${cert_name}"
 }
 
-# shellcheck source=../lib/git/submodule.sh
-. "${BASH_SOURCE[0]%/*}/../lib/git/submodule.sh"
-git::submodule_require "${BASH_SOURCE[0]%/*}/../vendor/bashkit/local/lib/bashkit/os/bk-bootstrap.sh"
-
-# Sourced, not imported: `import` is defined by the bootstrap itself.
-# shellcheck source=../vendor/bashkit/local/lib/bashkit/os/bk-bootstrap.sh
-. "${BASH_SOURCE[0]%/*}/../vendor/bashkit/local/lib/bashkit/os/bk-bootstrap.sh"
-
-# Sourcing /dev/null to allow shellcheck to follow the provided sources.
-# The directives are only following if . or source is passed next.
-#
-# shellcheck source=../vendor/bash-logger/logging.sh
-. /dev/null
-# shellcheck source=../vendor/bashkit/local/lib/bashkit/openssl/cert-utils.sh
-. /dev/null
-import "${BASH_SOURCE[0]%/*}/../vendor/bashkit/local/lib/bashkit/openssl/cert-utils.sh"
-# shellcheck source=../vendor/bashkit/local/lib/bashkit/podman/podman-secret.sh
-. /dev/null
-import "${BASH_SOURCE[0]%/*}/../vendor/bashkit/local/lib/bashkit/podman/podman-secret.sh"
-
-core::logger_init --name "$(basename "$0")"
+os::logger_init --name "$(basename "$0")"
 
 main "$@"

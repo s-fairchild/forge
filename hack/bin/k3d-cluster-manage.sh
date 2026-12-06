@@ -6,6 +6,24 @@
 
 set -euCho pipefail
 
+# shellcheck source=../lib/git/submodule.sh
+. "${BASH_SOURCE[0]%/*}/../lib/git/submodule.sh"
+git::submodule_require "${BASH_SOURCE[0]%/*}/../vendor/bash-logger/logging.sh"
+git::submodule_require "${BASH_SOURCE[0]%/*}/../vendor/bashkit/local/lib/bashkit/os/logger.sh"
+# shellcheck source=../vendor/bash-logger/logging.sh
+. /dev/null
+# shellcheck source=../vendor/bashkit/local/lib/bashkit/os/bk-bootstrap.sh
+. "${BASH_SOURCE[0]%/*}/../vendor/bashkit/local/lib/bashkit/os/bk-bootstrap.sh"
+# shellcheck source=../vendor/bashkit/local/lib/bashkit/os/logger.sh
+. /dev/null
+import os/logger.sh
+# shellcheck source=../vendor/bashkit/local/bin/yq
+. /dev/null
+import core/yq-utils.sh
+# shellcheck source=../lib/k3d/k3d.sh
+. /dev/null
+import "${BASH_SOURCE[0]%/*}/../lib/k3d/k3d.sh"
+
 usage() {
   cat <<USAGE >&2
 Usage: ${0##*/} -f k3d_config (-c | -d) [-h]
@@ -96,7 +114,7 @@ main() {
 
   local cluster_name
   cluster_name="$(k3d::get_cluster_name_from_config "${config}")" || {
-    core::fail "Failed to retrieve k3d cluster name from ${config}" || return
+    os::throw "Failed to retrieve k3d cluster name from ${config}" || return
   }
 
   if [[ -n "${create}" ]]; then
@@ -131,31 +149,13 @@ main() {
         "${kubevirt_rc}" \
         "${cdi_rc}"
 
-      core::fail "${msg}" || return
+      os::throw "${msg}" || return
     fi
   elif [[ -n "${delete}" ]]; then
     k3d::cluster_delete "${cluster_name}" || return
   fi
 }
 
-# shellcheck source=../lib/git/submodule.sh
-. "${BASH_SOURCE[0]%/*}/../lib/git/submodule.sh"
-git::submodule_require "${BASH_SOURCE[0]%/*}/../vendor/bash-logger/logging.sh"
-git::submodule_require "${BASH_SOURCE[0]%/*}/../vendor/bashkit/local/lib/bashkit/core/logger-utils.sh"
-
-# shellcheck source=../vendor/bashkit/local/lib/bashkit/os/bk-bootstrap.sh
-. "${BASH_SOURCE[0]%/*}/../vendor/bashkit/local/lib/bashkit/os/bk-bootstrap.sh"
-
-# shellcheck source=../vendor/bashkit/local/lib/bashkit/core/logger-utils.sh
-. "${BASH_SOURCE[0]%/*}/../vendor/bashkit/local/lib/bashkit/core/logger-utils.sh"
-# shellcheck source=../vendor/bash-logger/logging.sh
-. /dev/null
-core::logger_init --name "$(basename "$0")"
-
-# shellcheck source=../vendor/bashkit/local/bin/yq
-. "${BASH_SOURCE[0]%/*}/../vendor/bashkit/local/bin/yq"
-
-# shellcheck source=../lib/k3d/k3d.sh
-. "${BASH_SOURCE[0]%/*}/../lib/k3d/k3d.sh"
+os::logger_init --name "$(basename "$0")"
 
 main "$@"
