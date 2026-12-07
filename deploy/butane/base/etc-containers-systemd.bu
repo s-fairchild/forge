@@ -14,22 +14,18 @@ storage:
     ######################
     ##### Containers #####
     ######################
-    - path: /etc/containers/systemd/k3s@agent-0.container
-      target: /etc/containers/systemd/k3s@.container
-      overwrite: true
-
     - path: /etc/containers/systemd/k3s@server-0.container
       target: /etc/containers/systemd/k3s@.container
       overwrite: true
-
     - path: /etc/containers/systemd/k3s@server-1.container
       target: /etc/containers/systemd/k3s@.container
       overwrite: true
-
     - path: /etc/containers/systemd/k3s@server-2.container
       target: /etc/containers/systemd/k3s@.container
       overwrite: true
-
+    - path: /etc/containers/systemd/k3s@agent-0.container
+      target: /etc/containers/systemd/k3s@.container
+      overwrite: true
     - path: /etc/containers/systemd/k3s@svclb-0.container
       target: /etc/containers/systemd/k3s@.container
       overwrite: true
@@ -37,14 +33,20 @@ storage:
     ######################
     ####### Volumes ######
     ######################
-    - path: /etc/containers/systemd/local-path@default.volume
-      target: /etc/containers/systemd/local-path@.volume
+    - path: /etc/containers/systemd/k3s@local-storage-provisioner-default.volume
+      target: /etc/containers/systemd/k3s@.volume
+      overwrite: true
+    - path: /etc/containers/systemd/k3s@kubeconfig.volume
+      target: /etc/containers/systemd/k3s@.volume
+      overwrite: true
+    - path: /etc/containers/systemd/k3s@etcd-snapshots.volume
+      target: /etc/containers/systemd/k3s@.volume
       overwrite: true
 
     ######################
     ####### Images #######
     ######################
-    - path: /etc/containers/systemd/k3s@default.image
+    - path: /etc/containers/systemd/k3s@v1.37.3-k3s1.image
       target: /etc/containers/systemd/k3s@.image
       overwrite: true
 
@@ -54,11 +56,9 @@ storage:
     - path: /etc/containers/systemd/k3s@server.network
       target: /etc/containers/systemd/k3s@.network
       overwrite: true
-
     - path: /etc/containers/systemd/k3s@service.network
       target: /etc/containers/systemd/k3s@.network
       overwrite: true
-
     - path: /etc/containers/systemd/k3s@ingress.network
       target: /etc/containers/systemd/k3s@.network
       overwrite: true

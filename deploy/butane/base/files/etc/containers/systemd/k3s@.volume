@@ -1,0 +1,15 @@
+[Unit]
+Description=Create podman volume systemd-%p-%i
+ConditionPathIsDirectory=!/var/tmp/systemd-%p-%i
+
+[Service]
+RemainAfterExit=yes
+ExecStartPost=mkdir -pv /var/tmp/systemd-%p-%i
+
+[Volume]
+VolumeName=systemd-%p-%i
+Label="app=%i"
+Label="apart-of=%p"
+
+[Install]
+WantedBy=default.target

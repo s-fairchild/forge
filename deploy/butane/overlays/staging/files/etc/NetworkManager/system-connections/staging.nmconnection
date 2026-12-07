@@ -6,7 +6,7 @@ type=ethernet
 [ethernet]
 
 [match]
-interface-name=eth0
+interface-name=enp1s0
 
 [ipv4]
 method=auto

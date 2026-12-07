@@ -157,16 +157,9 @@ main() {
   if [[ -n "${create}" ]] && [[ -z "${ignition_secret}" ]]; then
     usage
     os::throw "[-c -i] create mode requires the podman ignition payload secret name." || return
-  elif [[ -n "${delete}" ]]; then
-    usage
-    os::throw "-d is not implemented yet." || return
   elif [[ -z "${kustomize_dir}" ]]; then
     usage
     os::throw "$(basename "${0}") -k [kustomize_dir] operand must be provided." || return
-  fi
-
-  if ! podman::secret_exists "${ignition_secret}"; then
-    os::throw "podman secret does not exist: ${ignition_secret}" || return
   fi
 
   log_info "Building manifests from kustomize directory ${kustomize_dir}"
@@ -187,72 +180,86 @@ main() {
   fi
   readonly namespace
 
-  # Apply in the background and wait only for the Namespace, which the Secret
-  # below needs; the job is waited on after the Secret is applied. Background
-  # jobs ignore SIGINT and SIGQUIT, so the job resets them; otherwise Ctrl-C
-  # would kill this script and leave the job running.
-  ( trap - INT QUIT; kube::kubectl_apply <<< "${manifests}" ) &
-  local -ir vm_apply_pid="$!"
-  # A Namespace has no Active condition, only .status.phase, so this waits on
-  # a jsonpath. No quotes around it: kube::kubectl_wait passes this string to
-  # kubectl as one argument, with no shell to strip them, and kubectl rejects
-  # a quoted expression.
-  # TODO fix wait on namespace to occur before applying any manifests
-  # [ERROR] 2026-12-06 06:07:09 - Error from server (NotFound): namespaces "fcos-vm" not found
-  kube::kubectl_wait -r "namespace/${namespace}" \
-    -c "--for=jsonpath={.status.phase}=Active"
-
-  local k8s_ignition_secret_name
-  if ! k8s_ignition_secret_name="$(
+  local fcos_vm_name
+  if ! fcos_vm_name="$(
     core::yq eval \
-      'select(.kind == "VirtualMachine")
-      | .spec.template.spec.volumes[]
-      | select(has("cloudInitConfigDrive"))
-      | .cloudInitConfigDrive.secretRef.name' \
+      'select(.kind == "VirtualMachine") | .metadata.name' \
       <<< "${manifests}"
     )"; then
-
-    os::throw "failed to get cloudInitConfigDrive secretRef name from 
-                  manifests (k8s ignition payload secret reference)" \
-      || return
-  fi
-
-  log_info "Applying Secret ${k8s_ignition_secret_name} in namespace ${namespace} from podman secret ${ignition_secret}"
-  # Secret data values are base64: tojson re-serializes the ignition JSON as one
-  # compact string, which @base64 encodes under the userdata key the
-  # cloudInitConfigDrive volume reads.
-  if ! podman::secret_showsecret "${ignition_secret}" \
-    | jq -c \
-      --arg name "${k8s_ignition_secret_name}" \
-      --arg ns "${namespace}" \
-      '{
-        apiVersion: "v1",
-        kind: "Secret",
-        metadata: {name: $name, namespace: $ns},
-        data: {userdata: (tojson | @base64)}
-      }' \
-    | kube::kubectl_apply - --server-side; then
-
-    os::throw "Failed to create secret ${k8s_ignition_secret_name} in namespace ${namespace}" \
-      || return
-  fi
-
-  local fcos_vm_name
-  if ! fcos_vm_name="$(core::yq eval \
-      'select(.kind == "VirtualMachine") | .metadata.name' \
-      <<< "${manifests}")"; then
     os::throw "failed to get the VirtualMachine name from manifests." || return
   fi
   readonly fcos_vm_name
   log_debug "$(declare -p fcos_vm_name)"
 
-  wait "${vm_apply_pid}" \
-    || os::throw "kube::kubectl_apply exited $?" \
-    || return
+  if [[ -n "${create}" ]]; then
+    if ! podman::secret_exists "${ignition_secret}"; then
+      os::throw "podman secret does not exist: ${ignition_secret}" || return
+    fi
 
-  kube::kubectl_wait -n "${namespace}" \
-     -c "--for=condition=Ready" \
-     -r "virtualmachines/${fcos_vm_name}"
+    # Apply in the background and wait only for the Namespace, which the Secret
+    # below needs; the job is waited on after the Secret is applied. Background
+    # jobs ignore SIGINT and SIGQUIT, so the job resets them; otherwise Ctrl-C
+    # would kill this script and leave the job running.
+    ( trap - INT QUIT; kube::kubectl_apply <<< "${manifests}" ) &
+    local -ir vm_apply_pid="$!"
+    # A Namespace has no Active condition, only .status.phase, so this waits on
+    # a jsonpath. No quotes around it: kube::kubectl_wait passes this string to
+    # kubectl as one argument, with no shell to strip them, and kubectl rejects
+    # a quoted expression.
+    # TODO fix wait on namespace to occur before applying any manifests
+    # [ERROR] 2026-12-06 06:07:09 - Error from server (NotFound): namespaces "fcos-vm" not found
+    kube::kubectl_wait -r "namespace/${namespace}" \
+      -c "--for=jsonpath={.status.phase}=Active"
+
+    local k8s_ignition_secret_name
+    if ! k8s_ignition_secret_name="$(
+      core::yq eval \
+        'select(.kind == "VirtualMachine")
+        | .spec.template.spec.volumes[]
+        | select(has("cloudInitConfigDrive"))
+        | .cloudInitConfigDrive.secretRef.name' \
+        <<< "${manifests}"
+      )"; then
+
+      os::throw "failed to get cloudInitConfigDrive secretRef name from 
+                    manifests (k8s ignition payload secret reference)" \
+        || return
+    fi
+
+    log_info "Applying Secret ${k8s_ignition_secret_name} in namespace ${namespace} from podman secret ${ignition_secret}"
+    # Secret data values are base64: tojson re-serializes the ignition JSON as one
+    # compact string, which @base64 encodes under the userdata key the
+    # cloudInitConfigDrive volume reads.
+    if ! podman::secret_showsecret "${ignition_secret}" \
+      | jq -c \
+        --arg name "${k8s_ignition_secret_name}" \
+        --arg ns "${namespace}" \
+        '{
+          apiVersion: "v1",
+          kind: "Secret",
+          metadata: {name: $name, namespace: $ns},
+          data: {userdata: (tojson | @base64)}
+        }' \
+      | kube::kubectl_apply - --server-side; then
+
+      os::throw "Failed to create secret ${k8s_ignition_secret_name} in namespace ${namespace}" \
+        || return
+    fi
+
+    wait "${vm_apply_pid}" \
+      || os::throw "kube::kubectl_apply exited $?" \
+      || return
+
+    kube::kubectl_wait -n "${namespace}" \
+      -c "--for=condition=Ready" \
+      -r "virtualmachines/${fcos_vm_name}"
+  elif [[ -n "${delete}" ]]; then
+    log_info "Deleting VirtualMachine ${fcos_vm_name} in namespace ${namespace}"
+    if ! core::yq eval 'select(.kind == "VirtualMachine")' <<< "${manifests}" \
+      | kube::kubectl_delete - --ignore-not-found --cascade=foreground; then
+      os::throw "failed to delete VirtualMachine ${fcos_vm_name} in namespace ${namespace}" || return
+    fi
+  fi
 }
 
 main "$@"
