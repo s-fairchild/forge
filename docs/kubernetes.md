@@ -47,7 +47,7 @@ flowchart TD
 
     DEST[("fa:fa-database deploy\/butane\/overlays\/<overlay>\/\nfiles\/usr\/local\/lib\/rancher\/k3s\/\nserver\/manifests\/custom\/")]
 
-    IGNITION["fa:fa-terminal ignition-gen-main.sh\nembeds manifests into ignition\nvia butane --files-dir"]
+    IGNITION["fa:fa-terminal generate-ignition-main.sh\nembeds manifests into ignition\nvia butane --files-dir"]
 
     NODE(["fa:fa-server FCOS node\nk3s auto-applies manifests\nat first boot"])
 

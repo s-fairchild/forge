@@ -222,7 +222,7 @@ Downloads the latest stable FCOS live ISO to `deploy/installer/images/`.
 make -C deploy/installer installer-ignition-gen-prod
 ```
 
-Compiles `deploy/butane/overlays/prod/installer/install.bu` through the standard `ignition-gen-main.sh` pipeline and stores the result as the podman secret `ignition-final-prod`.
+Compiles `deploy/butane/overlays/prod/installer/install.bu` through the standard ignition pipeline and stores the result as the podman secret `ignition-final-prod`. This target is stale: it still calls `hack/bin/ignition-gen-main.sh`, the old name of `generate-ignition-main.sh`, with `-b`/`-n` flags that script doesn't accept, so it fails until it's updated.
 
 ### Step 3 — Customize the ISO
 

@@ -74,8 +74,8 @@ USAGE
 #   the KubeVirt or CDI deploy fails (reported after both have finished), or -d
 #   finds no such cluster.
 main() {
+  os::logger_init --name "${0##*/}:${FUNCNAME[0]}"
   log_debug "Starting ${FUNCNAME[0]}($(IFS=' '; echo "$*"))"
-  set_script_name "${SCRIPT_NAME:-}:${FUNCNAME[0]}"
 
   local config="" opt create="" delete=""
   local -i OPTIND=1
@@ -155,7 +155,5 @@ main() {
     k3d::cluster_delete "${cluster_name}" || return
   fi
 }
-
-os::logger_init --name "$(basename "$0")"
 
 main "$@"

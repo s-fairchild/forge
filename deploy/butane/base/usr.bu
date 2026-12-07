@@ -2,10 +2,6 @@
 variant: fcos
 version: 1.7.0
 storage:
-  directories:
-  - path: /usr/local
-    overwrite: true
-
   trees:
   # Static helm charts must be uploaded separately from the ignition file.
   # the a helm chart tarball string is too long for json format.

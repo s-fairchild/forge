@@ -6,20 +6,54 @@ systemd:
     ####################
     ###   Services   ###
     ####################
+    # The vendored units run their scripts from /usr/share/btrfsmaintenance,
+    # but /usr is read-only on FCOS, and Ignition fails writing there. The
+    # scripts are installed under /usr/local/share/btrfsmaintenance instead
+    # (below), and each drop-in points ExecStart there.
     - name: btrfs-scrub.service
       contents_local: vendor/btrfsmaintenance/btrfs-scrub.service
+      dropins:
+        - name: 10-usr-local.conf
+          contents: |
+            [Service]
+            ExecStart=
+            ExecStart=/usr/local/share/btrfsmaintenance/btrfs-scrub.sh
 
     - name: btrfs-defrag.service
       contents_local: vendor/btrfsmaintenance/btrfs-defrag.service
+      dropins:
+        - name: 10-usr-local.conf
+          contents: |
+            [Service]
+            ExecStart=
+            ExecStart=/usr/local/share/btrfsmaintenance/btrfs-defrag.sh
 
     - name: btrfs-balance.service
       contents_local: vendor/btrfsmaintenance/btrfs-balance.service
+      dropins:
+        - name: 10-usr-local.conf
+          contents: |
+            [Service]
+            ExecStart=
+            ExecStart=/usr/local/share/btrfsmaintenance/btrfs-balance.sh
 
     - name: btrfs-trim.service
       contents_local: vendor/btrfsmaintenance/btrfs-trim.service
+      dropins:
+        - name: 10-usr-local.conf
+          contents: |
+            [Service]
+            ExecStart=
+            ExecStart=/usr/local/share/btrfsmaintenance/btrfs-trim.sh
 
     - name: btrfsmaintenance-refresh.service
       contents_local: vendor/btrfsmaintenance/btrfsmaintenance-refresh.service
+      dropins:
+        - name: 10-usr-local.conf
+          contents: |
+            [Service]
+            ExecStart=
+            ExecStart=/usr/local/share/btrfsmaintenance/btrfsmaintenance-refresh-cron.sh systemd-timer
 
     - name: btrfsmaintenance-refresh.path
       contents_local: vendor/btrfsmaintenance/btrfsmaintenance-refresh.path
@@ -56,37 +90,37 @@ storage:
     ####################
     ###   Binaries   ###
     ####################
-    - path: /usr/share/btrfsmaintenance/btrfsmaintenance-functions
+    - path: /usr/local/share/btrfsmaintenance/btrfsmaintenance-functions
       overwrite: true
       mode: 0440
       contents:
         local: vendor/btrfsmaintenance/btrfsmaintenance-functions
 
-    - path: /usr/share/btrfsmaintenance/btrfsmaintenance-refresh-cron.sh
+    - path: /usr/local/share/btrfsmaintenance/btrfsmaintenance-refresh-cron.sh
       overwrite: true
       mode: 0544
       contents:
         local: vendor/btrfsmaintenance/btrfsmaintenance-refresh-cron.sh
 
-    - path: /usr/share/btrfsmaintenance/btrfs-balance.sh
+    - path: /usr/local/share/btrfsmaintenance/btrfs-balance.sh
       overwrite: true
       mode: 0544
       contents:
         local: vendor/btrfsmaintenance/btrfs-balance.sh
 
-    - path: /usr/share/btrfsmaintenance/btrfs-defrag.sh
+    - path: /usr/local/share/btrfsmaintenance/btrfs-defrag.sh
       overwrite: true
       mode: 0544
       contents:
         local: vendor/btrfsmaintenance/btrfs-defrag.sh
 
-    - path: /usr/share/btrfsmaintenance/btrfs-scrub.sh
+    - path: /usr/local/share/btrfsmaintenance/btrfs-scrub.sh
       overwrite: true
       mode: 0544
       contents:
         local: vendor/btrfsmaintenance/btrfs-scrub.sh
 
-    - path: /usr/share/btrfsmaintenance/btrfs-trim.sh
+    - path: /usr/local/share/btrfsmaintenance/btrfs-trim.sh
       overwrite: true
       mode: 0544
       contents:
