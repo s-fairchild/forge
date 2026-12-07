@@ -21,7 +21,6 @@ ignition:
       ### Base configs ###
       ####################
       - inline: deploy/butane/base/btrfsmaintenance.bu
-      - inline: deploy/butane/base/etc-containers-secrets.bu
       - inline: deploy/butane/base/etc-containers-storage.bu
       - inline: deploy/butane/base/etc-containers-systemd.bu
       - inline: deploy/butane/base/etc-firewalld.bu
@@ -39,7 +38,6 @@ ignition:
       - inline: deploy/butane/overlays/prod/storage/raid.bu
       - inline: deploy/butane/overlays/prod/storage/luks.bu
 
-      - inline: deploy/butane/overlays/prod/etc-containers-secrets.bu
       - inline: deploy/butane/overlays/prod/etc-containers-storage.bu
       - inline: deploy/butane/overlays/prod/etc-containers-systemd.bu
       - inline: deploy/butane/overlays/prod/etc-modprobe.bu
