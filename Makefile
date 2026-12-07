@@ -51,15 +51,15 @@ generate-kustomize: clean generate-kustomize-base generate-kustomize-staging gen
 
 # TODO create a new k3s token generation script that calls functions moved to bashkit lib/k3s.
 k3s-tokens-generate-base: ## Generate k3s tokens for the base overlay (skips existing secrets)
-	hack/bin/k3s-tokens-generate.sh -l environment=base -p base
+	hack/bin/k3s-tokens-gen.sh -l environment=base -p base
 
 # TODO create a new k3s token generation script that calls functions moved to bashkit lib/k3s.
 k3s-tokens-generate-staging: ## Generate k3s tokens for the staging overlay (skips existing secrets)
-	hack/bin/k3s-tokens-generate.sh -l environment=staging -p staging
+	hack/bin/k3s-tokens-gen.sh -l environment=staging -p staging
 
 # TODO create a new k3s token generation script that calls functions moved to bashkit lib/k3s.
 k3s-tokens-generate-prod: ## Generate k3s tokens for the prod overlay (skips existing secrets)
-	hack/bin/k3s-tokens-generate.sh -l environment=prod -p prod
+	hack/bin/k3s-tokens-gen.sh -l environment=prod -p prod
 
 deploy_butane_path := deploy/butane
 
@@ -68,6 +68,8 @@ generate-ignition-base: generate-kustomize-base ## Compile and store the base ig
 		-f ${deploy_butane_path}/base/main.bu \
 		-p base \
 		-l environment=base
+
+IGNITION_PAYLOAD_STAGING_PODMAN_SECRET_NAME := ignition-payload-staging
 
 generate-ignition-staging: generate-kustomize-staging ## Compile and store the staging ignition config as a podman secret
 	hack/bin/generate-ignition-main.sh \
@@ -145,7 +147,6 @@ PKG_OPERATORS_DIR := pkg/operators
 PKG_WORKLOADS_DIR := pkg/workloads
 
 KUBEVIRT_DIR_STAGING := $(PKG_WORKLOADS_DIR)/fcos-vm/overlays/staging
-KUBEVIRT_IGNITION_PAYLOAD_STAGING_PODMAN_SECRET_NAME := ignition-staging-kubevirt
 
 k3d-cluster-create-staging: ## Create the staging k3d cluster and install KubeVirt + CDI
 	hack/bin/k3d-cluster-manage.sh -f $(K3D_CONFIG_STAGING) -c
@@ -156,7 +157,7 @@ k3d-cluster-delete-staging: ## Delete the staging k3d cluster
 staging-vm-up: generate-ignition-staging k3d-cluster-create-staging ## Create or update the staging KubeVirt VirtualMachine and its ignition Secret
 	hack/bin/kubevirt-vm-manage.sh -c \
 		-k $(KUBEVIRT_DIR_STAGING) \
-		-i $(KUBEVIRT_IGNITION_PAYLOAD_STAGING_PODMAN_SECRET_NAME)
+		-i $(IGNITION_PAYLOAD_STAGING_PODMAN_SECRET_NAME)
 
 staging-vm-down: ## Delete the staging KubeVirt VirtualMachine (the k3d cluster keeps running; use k3d-cluster-delete-staging to remove it)
 	hack/bin/kubevirt-vm-manage.sh -d -k $(KUBEVIRT_DIR_STAGING)

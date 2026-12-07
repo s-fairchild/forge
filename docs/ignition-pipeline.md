@@ -58,8 +58,8 @@ flowchart TD
     end
 
     subgraph STEP5["Step 5 — Store result"]
-        STORE["fa:fa-terminal podman secret create --replace\nname: -n flag or parent dir of main.bu"]
-        RESULT[("fa:fa-key podman secret\nlabels: env=overlay · format=ignition\nFinal Ignition JSON")]
+        STORE["fa:fa-terminal podman secret create --replace\nname: ignition-payload-(-p value or parent dir of main.bu)"]
+        RESULT[("fa:fa-key podman secret ignition-payload-overlay\nlabels: -l labels · butane_spec_* · butane_bin_version · butane_image_digest\nFinal Ignition JSON")]
     end
 
     subgraph SERVE["Optional — Serve over HTTP"]
@@ -122,17 +122,18 @@ flowchart TD
 ## Entry Point
 
 ```
-hack/bin/ignition-gen-main.sh -b <main.bu> [-n <secret_name>] [-l <label>]... [-e <secrets.env>]...
+hack/bin/generate-ignition-main.sh -f <main.bu> [-p <secret_suffix>] [-s <secret_name>]... [-l <label>]... [-h]
 ```
 
 | Flag | Description |
 |------|-------------|
-| `-b <main.bu>` | Path to the root Butane config. Required. |
-| `-n <name>` | Podman secret name for the output ignition JSON. Defaults to the parent directory name of `main.bu`. |
-| `-l <key=value>` | Additional label to attach to created secrets. Repeatable. |
-| `-e <file>` | Env file to source before generation (declares `SECRET_FILES` and/or `SECRET_IDS`). Repeatable. |
+| `-f <main.bu>` | Path to the root Butane config. Required. |
+| `-p <secret_suffix>` | Suffix appended to `ignition-payload-` to name the podman secret holding the output ignition JSON (`-p prod` → `ignition-payload-prod`). Defaults to the name of the directory holding `main.bu`, with a warning. |
+| `-s <secret_name>` | Existing podman secret to mount into the butane container as a file under `files/secrets/<secret_name>`. Repeatable. |
+| `-l <key=value>` | Additional label to attach to the output secret. Repeatable. |
+| `-h` | Print usage and exit. |
 
-Invoked by `make ignition-gen-<overlay>`. The prod overlay passes `-e deploy/butane/overlays/prod/secrets.env`.
+Invoked by `make generate-ignition-<overlay>`, which passes `-p <overlay> -l environment=<overlay>`. The script no longer sources a `secrets.env` itself (the old `-e` flag is gone): secrets that `.bu` files reference must already exist as podman secrets and be passed with `-s`, so Steps 1 and 2 below describe the older flow.
 
 ---
 
@@ -177,7 +178,21 @@ The merged Ignition JSON is validated with `butane --check --strict` to catch an
 
 ### Step 5 — Store as podman secret
 
-The final JSON is stored (with `--replace`) as a named podman secret. The secret name defaults to the parent directory name of `main.bu` (e.g. `prod` for `overlays/prod/main.bu`) but can be overridden with the `-n` flag. Labels `env=<overlay>` and `format=ignition` are always applied. The `make ignition-serve-httpd-<overlay>` and `make ignition-serve-nginx-<overlay>` targets mount this secret into the server container via `serve()` in `hack/lib/ignition/serve.sh`.
+The final JSON is stored (with `--replace`) as the podman secret `ignition-payload-<secret_suffix>`. The suffix is the `-p` value, or the name of the directory holding `main.bu` when `-p` is omitted (e.g. `prod` for `overlays/prod/main.bu`). The secret was named `ignition-<suffix>` before.
+
+The secret carries these labels:
+
+| Label | Value |
+|-------|-------|
+| each `-l` label | as given (the Makefile passes `environment=<overlay>`) |
+| `butane_spec_variant` | the root config's `variant` (e.g. `fcos`) |
+| `butane_spec_version` | the root config's `version` (e.g. `1.7.0`) |
+| `butane_bin_version` | the output of `butane --version` |
+| `butane_image_digest` | the repo digest of the butane container image (`quay.io/coreos/butane:release`) that compiled it |
+
+bashkit's `podman::secret_create_replace_from_stdin` also adds its own provenance labels (`generated-by-file`, `generated-by-sourced-file`, `generated-by-function`, and `remote.origin.url` when git has one). The `format=ignition` and `env=<overlay>` labels are gone.
+
+The staging VM reads this secret through `hack/bin/kubevirt-vm-manage.sh -i ignition-payload-staging` (see [staging-vm.md](staging-vm.md)). The `make ignition-serve-<overlay>` targets mount the secret into the nginx container via `serve -i`, but still pass the old `ignition-<overlay>` names.
 
 ---
 
@@ -235,7 +250,7 @@ make -C deploy/installer installer-ignition-gen-prod   # → ignition-final-prod
 make -C deploy/installer installer-iso-customize-prod  # embeds ignition into the downloaded ISO
 ```
 
-The base ignition is stored as a podman secret along with its SHA-512 hash. The prod layer compiles `deploy/butane/overlays/prod/installer/install.bu` via the standard `ignition-gen-main.sh` pipeline.
+The base ignition is stored as a podman secret along with its SHA-512 hash. The prod layer compiles `deploy/butane/overlays/prod/installer/install.bu` via the standard pipeline: its `installer-ignition-gen-*` targets still call `hack/bin/ignition-gen-main.sh`, the old name of `generate-ignition-main.sh`, with flags it no longer accepts, so they fail until updated.
 
 **Diagram key** (same convention as the pipeline overview above)
 
@@ -255,7 +270,7 @@ flowchart TD
     SECRETS_BOUNDARY[("fa:fa-key Base ignition secret\nand SHA-512 stored")]
 
     subgraph PROD_GEN["installer-ignition-gen-prod"]
-        BUTANE_PROD["fa:fa-cube ignition-gen-main.sh\ndeploy/butane/overlays/prod/installer/install.bu"]
+        BUTANE_PROD["fa:fa-cube generate-ignition-main.sh\ndeploy/butane/overlays/prod/installer/install.bu"]
         PROD_IGN[("fa:fa-key podman secret\nprod-installer-ignition")]
     end
 

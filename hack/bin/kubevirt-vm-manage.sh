@@ -50,8 +50,9 @@ Options:
                          (e.g. pkg/workloads/fcos-vm/overlays/staging).
                          (required)
   -i ignition_secret     Podman secret holding the compiled ignition JSON
-                         (e.g. ignition-staging). (required with -c; not
-                         needed with -d)
+                         (e.g. ${__BASHKIT_LIB_BUTANE_IGNITION_PAYLOAD_SECRET_NAME_PREFIX}staging, which
+                         generate-ignition-main.sh -p staging stores).
+                         (required with -c; not needed with -d)
   -c                     Create or update the VM and its ignition Secret.
   -d                     Delete the VM. Not implemented yet; the script exits
                          with an error if it is given.
@@ -135,7 +136,8 @@ main() {
           usage
           return 1
         fi
-        ignition_secret="${OPTARG}"
+        ignition_secret="${__BASHKIT_LIB_BUTANE_IGNITION_PAYLOAD_SECRET_NAME_PREFIX}${OPTARG}"
+        log_info "ignition payload secret will be used: ${ignition_secret}"
         ;;
       h) usage; return 0 ;;
       :)
@@ -163,6 +165,10 @@ main() {
     os::throw "$(basename "${0}") -k [kustomize_dir] operand must be provided." || return
   fi
 
+  if ! podman::secret_exists "${ignition_secret}"; then
+    os::throw "podman secret does not exist: ${ignition_secret}" || return
+  fi
+
   log_info "Building manifests from kustomize directory ${kustomize_dir}"
   local manifests
   if ! manifests="$(kube::kustomize_build "${kustomize_dir}")"; then
@@ -171,17 +177,15 @@ main() {
   readonly manifests
 
   local namespace
-  if ! namespace="$(core::yq eval \
+  if ! namespace="$(
+    core::yq eval \
       'select(.kind == "Namespace") | .metadata.name' \
-      <<< "${manifests}")"; then
+      <<< "${manifests}"
+    )"; then
 
     os::throw "failed to get namespace from manifests." || return
   fi
   readonly namespace
-
-  if ! podman::secret_exists "${ignition_secret}"; then
-    os::throw "podman secret does not exist: ${ignition_secret}" || return
-  fi
 
   # Apply in the background and wait only for the Namespace, which the Secret
   # below needs; the job is waited on after the Secret is applied. Background
@@ -193,16 +197,20 @@ main() {
   # a jsonpath. No quotes around it: kube::kubectl_wait passes this string to
   # kubectl as one argument, with no shell to strip them, and kubectl rejects
   # a quoted expression.
+  # TODO fix wait on namespace to occur before applying any manifests
+  # [ERROR] 2026-12-06 06:07:09 - Error from server (NotFound): namespaces "fcos-vm" not found
   kube::kubectl_wait -r "namespace/${namespace}" \
     -c "--for=jsonpath={.status.phase}=Active"
 
   local k8s_ignition_secret_name
-  if ! k8s_ignition_secret_name="$(core::yq eval \
+  if ! k8s_ignition_secret_name="$(
+    core::yq eval \
       'select(.kind == "VirtualMachine")
       | .spec.template.spec.volumes[]
       | select(has("cloudInitConfigDrive"))
       | .cloudInitConfigDrive.secretRef.name' \
-      <<< "${manifests}")"; then
+      <<< "${manifests}"
+    )"; then
 
     os::throw "failed to get cloudInitConfigDrive secretRef name from 
                   manifests (k8s ignition payload secret reference)" \
@@ -213,8 +221,8 @@ main() {
   # Secret data values are base64: tojson re-serializes the ignition JSON as one
   # compact string, which @base64 encodes under the userdata key the
   # cloudInitConfigDrive volume reads.
-  podman::secret_showsecret "${ignition_secret}" \
-  | jq -c \
+  if ! podman::secret_showsecret "${ignition_secret}" \
+    | jq -c \
       --arg name "${k8s_ignition_secret_name}" \
       --arg ns "${namespace}" \
       '{
@@ -223,10 +231,11 @@ main() {
         metadata: {name: $name, namespace: $ns},
         data: {userdata: (tojson | @base64)}
       }' \
-  | kube::kubectl_apply - --server-side \
-    || {
-      os::throw "Failed to create secret ${k8s_ignition_secret_name} in namespace ${namespace}" || return
-    }
+    | kube::kubectl_apply - --server-side; then
+
+    os::throw "Failed to create secret ${k8s_ignition_secret_name} in namespace ${namespace}" \
+      || return
+  fi
 
   local fcos_vm_name
   if ! fcos_vm_name="$(core::yq eval \

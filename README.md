@@ -87,14 +87,14 @@ This creates podman secrets `k3s-token` and `k3s-token-agent`. Existing secrets 
 ### 3. Generate ignition for the production node
 
 ```bash
-make ignition-gen-prod
+make generate-ignition-prod
 ```
 
 This will:
 1. Generate all Kubernetes manifests from `pkg/` via `kubectl kustomize --enable-helm`
 2. Compile every `.bu` file referenced by `deploy/butane/overlays/prod/main.bu` through containerised `butane`
 3. Validate the merged ignition JSON
-4. Store the result as the podman secret `ignition-prod`
+4. Store the result as the podman secret `ignition-payload-prod`, labeled with the butane spec, butane version and butane image digest that produced it
 
 ### 4. Serve ignition over HTTPS
 
@@ -128,12 +128,12 @@ Pass `XTRACE=1` to any root Makefile target to enable `set -x` shell tracing.
 
 | Target | Description |
 |--------|-------------|
-| `ignition-gen-prod` | Generate prod ignition (depends on all kube manifests + token gen) |
-| `ignition-gen-staging` | Generate staging ignition (depends on staging kube manifests) |
-| `ignition-gen-rpi4-0` | Generate RPi4 agent ignition |
-| `ignition-gen-base` | Generate base ignition (depends on base kube manifests) |
+| `generate-ignition-prod` | Generate prod ignition (depends on all kube manifests + token gen) |
+| `generate-ignition-staging` | Generate staging ignition (depends on staging kube manifests) |
+| `generate-ignition-rpi4-0` | Generate RPi4 agent ignition (broken: depends on a nonexistent `k3s-tokens-generate` target) |
+| `generate-ignition-base` | Generate base ignition (depends on base kube manifests) |
 
-Each target calls `hack/bin/ignition-gen-main.sh -b <path/to/main.bu> -s <overlay>` and stores the result as the podman secret `ignition-<overlay>`.
+Each target calls `hack/bin/generate-ignition-main.sh -f <path/to/main.bu> -p <overlay> -l environment=<overlay>` and stores the result as the podman secret `ignition-payload-<overlay>`. Run `hack/bin/generate-ignition-main.sh -h` for every option.
 
 #### Ignition Serving
 
@@ -206,23 +206,24 @@ describes how they used to be built.
 
 ## Ignition Generation Pipeline
 
-Entry point: `hack/bin/ignition-gen-main.sh -b <main.bu> -s <secret_suffix>`
+Entry point: `hack/bin/generate-ignition-main.sh -f <main.bu> [-p <secret_suffix>] [-s <secret_name>]... [-l <label>]...`
 
-1. Calls `ignition_gen_config_merge_inlines` which parses `main.bu` via containerised `yq` (`docker.io/mikefarah/yq:4`), then iterates every `.ignition.config.merge[].inline` path.
+`-p` is optional: without it the secret suffix is the name of the directory holding `main.bu` (`deploy/butane/overlays/prod/main.bu` → `prod`). `-s` mounts an existing podman secret into the butane container under `files/secrets/<secret_name>`, and `-l` adds a `key=value` label to the stored secret.
+
+1. Calls `ignition::gen_config_merge_inlines`, which parses `main.bu` via containerised `yq`, then iterates every `.ignition.config.merge[].inline` path.
 2. For each referenced `.bu` file, runs containerised `butane` (`quay.io/coreos/butane:release`) with `--strict --files-dir=files`, mounting the `.bu` file's directory as `/data`.
 3. Computes a `sha512` verification hash for each compiled inline.
-4. Validates the fully merged config via `butane --check --strict`.
-5. Stores the final ignition JSON as the podman secret `ignition-<secret_suffix>` (e.g. `ignition-prod`).
+4. Compiles the fully merged config once more through `butane --strict` to produce the final ignition JSON.
+5. Stores the final ignition JSON as the podman secret `ignition-payload-<secret_suffix>` (e.g. `ignition-payload-prod`), replacing any existing one. Besides the `-l` labels, the secret is labeled with the butane config's `variant`/`version` (`butane_spec_variant`, `butane_spec_version`), `butane --version` (`butane_bin_version`) and the butane image's repo digest (`butane_image_digest`).
 
-Key library files:
+Key library files, all in bashkit (`hack/vendor/bashkit/local/lib/bashkit/`):
 
 | File | Purpose |
 |------|---------|
-| `hack/lib/ignition/ignition.sh` | Core merge logic (`ignition_gen_config_merge_inlines`) |
-| `hack/lib/ignition/butane.sh` | Podman wrapper for containerised butane; defines `__BUTANE_WORKDIR="/data"` |
-| `hack/lib/ignition/serve.sh` | `serve()` function launching nginx for ignition serving |
-| `hack/lib/podman/podman-secret.sh` | Secret create/inspect/filter helpers |
-| `hack/lib/logging.sh` | Loads the bash-utils logging stack |
+| `ignition/merge.sh` | Core merge logic (`ignition::gen_config_merge_inlines`) |
+| `ignition/butane.sh` | Podman wrapper for containerised butane (`ignition::butane`); defines the `/data` workdir and the butane image |
+| `podman/podman-secret.sh` | Secret create/show helpers (`podman::secret_create_replace_from_stdin`) |
+| `os/logger.sh` | `os::logger_init`, which loads and starts the vendored bash-logger |
 
 ---
 

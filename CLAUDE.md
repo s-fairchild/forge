@@ -25,11 +25,11 @@ Submodules: `hack/vendor/bashkit/` (github:s-fairchild/bashkit, standalone bash 
 # Generate k3s tokens (run once before ignition gen; skips existing secrets with a warning)
 make k3s-tokens-generate-prod
 
-# Generate ignition configs (stores result as a podman secret)
-make ignition-gen-prod          # depends on kube-manifests-gen-all + k3s-tokens-generate-prod
-make ignition-gen-staging       # staging overlay
-make ignition-gen-base          # base overlay
-make ignition-gen-rpi4-0        # rpi4-0 agent overlay — currently BROKEN: depends on a
+# Generate ignition configs (stores result as the podman secret ignition-payload-<overlay>)
+make generate-ignition-prod     # depends on generate-kustomize + k3s-tokens-generate-prod
+make generate-ignition-staging  # staging overlay
+make generate-ignition-base     # base overlay
+make generate-ignition-rpi4-0   # rpi4-0 agent overlay — currently BROKEN: depends on a
                                  # nonexistent `k3s-tokens-generate` target (only the
                                  # -base/-staging/-prod variants exist)
 
@@ -55,11 +55,11 @@ make k3d-cluster-delete-staging
 
 `XTRACE=1` enables `set -x` tracing on the `hack/bin/*.sh` entry points. Logging and podman settings come from bashkit and start with `BASHKIT_` (see "Logging" below): verbosity comes from `BASHKIT_VERBOSE`/`BASHKIT_QUIET`/`BASHKIT_LEVEL`, and `BASHKIT_PODMAN_LOG_LEVEL` sets `podman run --log-level` for bashkit's containerized butane, ignition-validate, nginx, yq, envsubst and coreos-installer (it was `PODMAN_LOG_LEVEL`, which nothing reads any more).
 
-Other Makefiles: `deploy/installer/Makefile` (its own `Makefile`, see "Other Directories" below — note it still calls `ignition-gen-main.sh` with the older `-b`/`-n` flags, which no longer match that script's actual `-f`/`-p` getopts string; treat its ignition-gen targets as stale until fixed).
+Other Makefiles: `deploy/installer/Makefile` (its own `Makefile`, see "Other Directories" below — note it still calls `hack/bin/ignition-gen-main.sh`, the old name of `generate-ignition-main.sh`, with the older `-b`/`-n` flags, which that script doesn't accept (it takes `-f`/`-p`); treat its ignition-gen targets as stale until fixed).
 
 ## First-Time Setup for prod Ignition
 
-Before running `make ignition-gen-prod`, create and populate the secrets env (gitignored, no template is checked in):
+Before running `make generate-ignition-prod`, create and populate the secrets env (gitignored, no template is checked in):
 
 ```bash
 $EDITOR deploy/butane/overlays/prod/secrets.env
@@ -79,23 +79,22 @@ Every sourced file (`hack/lib/*`, `hack/etc/*.env`, and everything in `hack/vend
 
 ## Ignition Generation Pipeline
 
-Entry point: `hack/bin/ignition-gen-main.sh -f <butane_main> -p <secret_suffix> [-s <secret_name>]... [-l <label>]... [-v] [-q] [-h]`
+Entry point: `hack/bin/generate-ignition-main.sh -f <butane_file> [-p <secret_suffix>] [-s <secret_name>]... [-l <label>]... [-h]`
 - `-f` — path to the root butane config (required)
-- `-p` — suffix appended to `ignition-` for the resulting podman secret name, e.g. `-p prod` → `ignition-prod` (required)
+- `-p` — suffix appended to `ignition-payload-` for the resulting podman secret name, e.g. `-p prod` → `ignition-payload-prod`. Optional: without it the suffix is the name of the directory holding the butane file (`deploy/butane/overlays/prod/main.bu` → `ignition-payload-prod`), with a warning. The Makefile's `generate-ignition-*` targets pass it anyway.
 - `-s` — podman secret name to mount into the butane container as a file under `files/secrets/<name>` (repeatable)
 - `-l` — `key=value` label attached to the created secret (repeatable)
 
-1. `ignition_gen_config_merge_inlines` (`hack/lib/ignition/ignition.sh`) parses the root `.bu` via containerized `yq`, then for every entry in `.ignition.config.merge[]`: reads its `inline` path, compiles that subordinate `.bu` file to ignition JSON via containerized `butane` (`ignition_gen()`), computes a `sha512-<hex>` verification hash of the compiled output, and writes both the inline JSON and `.verification.hash` back into the merge entry.
-2. The fully merged document (all merge entries now inlined with verification hashes) is compiled once more through `butane --strict --files-dir=files` to produce the final ignition JSON, then that final JSON is logged with its byte size.
-3. Stores the final ignition JSON as a podman secret named `ignition-<suffix>` via `podman_secret_create_replace_from_stdin` (uses `--replace`).
+The secret is named `ignition-payload-<suffix>`, the same name as the Kubernetes Secret the staging VM's `cloudInitConfigDrive` reads (`ignition-payload-staging`). It was `ignition-<suffix>` before, and the Makefile's `ignition-serve-*` targets still pass the old names to `serve -i`.
 
-Key library files:
-- `hack/lib/ignition/ignition.sh` — core merge/compile/hash logic (`ignition_gen`, `ignition_gen_config_merge_inlines`, `get_secrets_from_env`, `source_env_files`)
-- `hack/lib/ignition/butane.sh` — podman wrapper for containerized butane; defines `__BUTANE_WORKDIR="/data"`
-- `hack/lib/ignition/serve.sh` — `serve()` function driving nginx containers for ignition serving over HTTPS
-- `hack/lib/podman/podman-secret.sh` — secret create/inspect/filter/showsecret helpers (`podman_secret_create_replace_from_stdin`, `podman_secret_create_from_file`, `podman_secret_gen_file_secretsdata`, `podman_secret_filter_by_label`)
-- `hack/lib/podman/podman.sh` — umbrella loader for `podman-container.sh`, `podman-secret.sh`, `podman-volume.sh`
-- `hack/lib/checksum/checksum.sh` — umbrella loader for `format.sh` (`checksum_parse_hash`) and `sha512sum.sh` (`sha512sum_gen`)
+1. `ignition::gen_config_merge_inlines` (bashkit `ignition/merge.sh`) parses the root `.bu` via containerized `yq`, then for every entry in `.ignition.config.merge[]`: reads its `inline` path, compiles that subordinate `.bu` file to ignition JSON via containerized `butane` (`ignition::gen()`), computes a `sha512-<hex>` verification hash of the compiled output, and writes both the inline JSON and `.verification.hash` back into the merge entry.
+2. The fully merged document (all merge entries now inlined with verification hashes) is compiled once more through `butane --strict --files-dir=files` to produce the final ignition JSON, then that final JSON is logged with its byte size.
+3. Stores the final ignition JSON as the podman secret `ignition-payload-<suffix>` via `podman::secret_create_replace_from_stdin` (uses `--replace`). Besides the `-l` labels, the script labels it with the root butane config's `variant` and `version` (`butane_spec_variant`, `butane_spec_version`), `butane --version` (`butane_bin_version`), and the repo digest of the butane image (`butane_image_digest`, from `podman image inspect` of `__BASHKIT_LIB_BUTANE_CONTAINER_IMAGE`). `podman::secret_create_replace_from_stdin` adds its own provenance labels (`generated-by-*`, and `remote.origin.url` when git has one). There is no `format=ignition` label any more.
+
+Key library files, all in bashkit (`hack/vendor/bashkit/local/lib/bashkit/`):
+- `ignition/merge.sh` — merge/compile/hash logic (`ignition::gen`, `ignition::merge_read_inline_path`, `ignition::merge_compile_entry`, `ignition::merge_write_entry`, `ignition::gen_config_merge_inlines`)
+- `ignition/butane.sh` — `ignition::butane`, the podman wrapper for containerized butane; defines `__BASHKIT_LIB_BUTANE_CONTAINER_WORKDIR` (`/data`) and `__BASHKIT_LIB_BUTANE_CONTAINER_IMAGE` (`quay.io/coreos/butane:release`)
+- `podman/podman-secret.sh` — secret create/show helpers (`podman::secret_create_replace_from_stdin`, `podman::secret_showsecret`)
 
 ## Butane Config Structure
 
@@ -150,7 +149,7 @@ Two clusters are involved and must not be conflated:
 - KubeVirt (`v1.9.0`) and CDI (`v1.66.0`) are each defined as two flat `kustomization.yaml`s under `pkg/operators/{kubevirt,cdi}/{operator,cr}/`, each `resources:`-referencing the matching pinned upstream GitHub release URL — reusing the repo's normal kustomize-based operator pattern rather than raw `kubectl apply -f <url>`. `operator`/`cr` are separate kustomizations (not one) because the CR's CRD is only registered once the operator Deployment is running — `kubevirt_install`/`cdi_install` apply+wait on `operator` before applying `cr`. These are applied directly to the k3d/KubeVirt host cluster via `kubectl apply -k`, **not** picked up by `kube-manifests-gen.sh`/`apps_enabled` — deliberately flat (no `base`/`staging`/`prod` subdirectories anywhere under them) so its `find pkg -type d -name "$overlay"` traversal structurally can't match anything inside, keeping them out of any FCOS node's ignition-delivered k3s manifests.
 - `hack/bin/kubevirt-vm-manage.sh -k <kustomize_dir> (-c -i <podman_ignition_secret> | -d)` manages the VM (`-i` is only required with `-c`). It runs `kustomize build <kustomize_dir>` (host binary) and reads three names from the result with the containerized `core::yq`: the VM's namespace from the one `Namespace`, and the VM's name and the ignition Secret's name from the one `VirtualMachine` (the Secret's from its `cloudInitConfigDrive` volume's `.secretRef.name`) — there is no separate Secret-name option. With `-c` it checks that the podman secret exists, applies the manifests in a background job, waits for the Namespace's `.status.phase` to be `Active` (a jsonpath wait — Namespaces have no `Active` condition), then server-side applies that Secret (key `userdata`) built from the raw contents of the podman secret (`podman::secret_showsecret | jq` → `tojson | @base64`, equivalent to `kubectl create secret generic <name> --from-literal=userdata=<compact JSON>`), reaps the background apply, and waits for the VM to reach condition `Ready` (each wait times out after `kube::kubectl_wait`'s default 300s). The `cloudInitConfigDrive` volume is how FCOS receives its ignition config under KubeVirt (no qemu fw_cfg involved). The ignition payload only ever flows through pipes, so `XTRACE=1` doesn't trace it. `-d` (delete just the VM, leaving the k3d cluster and KubeVirt/CDI running) is not implemented yet — the script rejects it. The usage says exactly one of `-c`/`-d` is required, but nothing rejects a call with neither yet: it runs the `-c` path.
 - `pkg/workloads/fcos-vm/` — the VM's kustomization. `base/` holds the `fcos-vm` `Namespace` and the `VirtualMachine` `fcos`: a registry-sourced `DataVolume` template (CDI pulls `quay.io/fedora/fedora-coreos-kubevirt:stable`) for the OS disk, a masquerade-bound pod-network interface (KubeVirt's default NAT binding — the guest gets no LAN-routable IP; `deploy/butane/overlays/staging/files/etc/NetworkManager/system-connections/staging.nmconnection` is DHCP on `eth0` accordingly, not the static `192.168.150.10` the old passt setup used), and a `cloudinitdisk` volume whose `cloudInitConfigDrive.secretRef` is `ignition-payload`. `overlays/staging/` JSON-patches the VM to name `fcos-rick-staging`, hostname `rick-staging`, and secretRef `ignition-payload-staging` (the patch first `test`s that volume 1 is `cloudinitdisk`). Unlike the flat KubeVirt/CDI kustomizations above, it **does** have a `staging` directory, so the manifest generator's `find` matches it; only its absence from `apps_enabled` keeps it out of the inner cluster's ignition-delivered manifests — never add it there.
-- Root `Makefile`: `staging-vm-up` (depends on `generate-ignition-staging` + `k3d-cluster-create-staging`) runs `kubevirt-vm-manage.sh -c` and `staging-vm-down` runs `kubevirt-vm-manage.sh -d`, both with `-k $(KUBEVIRT_DIR_STAGING)` (`pkg/workloads/fcos-vm/overlays/staging`); `staging-vm-down` fails until `-d` is implemented. `k3d-cluster-create-staging`/`k3d-cluster-delete-staging` drive the outer cluster directly.
+- Root `Makefile`: `staging-vm-up` (depends on `generate-ignition-staging` + `k3d-cluster-create-staging`) runs `kubevirt-vm-manage.sh -c -i ignition-payload-staging` (the podman secret `generate-ignition-staging` stores) and `staging-vm-down` runs `kubevirt-vm-manage.sh -d`, both with `-k $(KUBEVIRT_DIR_STAGING)` (`pkg/workloads/fcos-vm/overlays/staging`); `staging-vm-down` fails until `-d` is implemented. `k3d-cluster-create-staging`/`k3d-cluster-delete-staging` drive the outer cluster directly.
 - `deploy/k3d/` is the common location for k3d cluster configs (`staging.yaml` today; a future `deploy/k3d/prod.yaml` + `k3d-cluster-create-prod`/`k3d-cluster-delete-prod` targets follow the same pattern, for running KubeVirt directly on the `rick` prod host once it's provisioned).
 - `docs/staging-vm.md` has the provisioning flow diagram and measured timings: about 1.5 min from `-c` to VM `Ready` on a clean run, mostly CDI downloading the ~1.07 GB image, so the 300s wait default has ~3.5× headroom. It also covers the stall when the Secret is missing at VM creation: CDI can't import while the temporary virt-launcher pod holds the PVC, and its retry backoff stretched one run to ~13 min.
 
