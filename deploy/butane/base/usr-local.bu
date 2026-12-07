@@ -5,10 +5,6 @@
 variant: fcos
 version: 1.7.0
 storage:
-  directories:
-  - path: /usr/local
-    overwrite: true
-
   trees:
   - path: /usr/local
     local: usr/local

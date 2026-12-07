@@ -34,7 +34,7 @@ import os/logger.sh
 k3d::sudo_k3d() {
   log_debug "Starting ${FUNCNAME[0]}($(IFS=' '; echo "$*"))"
   core::require_operands 2 "$@" || return
-  sudo k3d "$@"
+  sudo --bell k3d "$@"
 }
 
 # k3d::cluster_exists(cluster)
@@ -209,7 +209,10 @@ k3d::merge_kubeconfig_with_user() {
     -o "${kubeconfig}"
 
   log_info "Resetting owner and group permissions of ${kubeconfig}"
-  sudo chown "${USER}:" "${kubeconfig}"
+  sudo --bell \
+    chown \
+    "${USER}:" \
+    "${kubeconfig}"
 
   local -r kubeapi_key='.kubeAPI'
   local host hostIP hostPort

@@ -157,7 +157,7 @@ k3d-cluster-delete-staging: ## Delete the staging k3d cluster
 staging-vm-up: generate-ignition-staging k3d-cluster-create-staging ## Create or update the staging KubeVirt VirtualMachine and its ignition Secret
 	hack/bin/kubevirt-vm-manage.sh -c \
 		-k $(KUBEVIRT_DIR_STAGING) \
-		-i $(IGNITION_PAYLOAD_STAGING_PODMAN_SECRET_NAME)
+		-i staging
 
 staging-vm-down: ## Delete the staging KubeVirt VirtualMachine (the k3d cluster keeps running; use k3d-cluster-delete-staging to remove it)
 	hack/bin/kubevirt-vm-manage.sh -d -k $(KUBEVIRT_DIR_STAGING)

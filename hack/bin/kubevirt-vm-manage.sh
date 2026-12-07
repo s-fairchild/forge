@@ -25,9 +25,11 @@ import podman/podman-secret.sh
 # shellcheck source=../vendor/bashkit/local/lib/bashkit/kube/kube.sh
 . /dev/null
 import kube/kube.sh
+# shellcheck source=../vendor/bashkit/local/lib/bashkit/ignition/butane.sh
+. /dev/null
+import ignition/butane.sh
 
 usage() {
-  set_script_name "${SCRIPT_NAME:-}:${FUNCNAME[0]}"
   cat <<USAGE >&2
 Usage: ${0##*/} -k kustomize_dir (-c -i ignition_secret | -d) [-h]
 
@@ -100,11 +102,9 @@ USAGE
 #   podman secret; or a failed Secret or background apply. A failed wait
 #   exits the script with status 1 through errexit.
 main() {
-  set_script_name "${SCRIPT_NAME:-}:${FUNCNAME[0]}"
+  os::logger_init --name "${0##*/}:${FUNCNAME[0]}"
   log_debug "Starting ${FUNCNAME[0]}($(IFS=' '; echo "$*"))"
 
-  # TODO create a function to contain gathering options
-  #   * Pass all variables to be collected as namerefs
   local kustomize_dir="" ignition_secret=""
   local create="" delete="" opt
   local -i OPTIND=1
@@ -254,7 +254,5 @@ main() {
      -c "--for=condition=Ready" \
      -r "virtualmachines/${fcos_vm_name}"
 }
-
-os::logger_init --name "$(basename "$0")"
 
 main "$@"
